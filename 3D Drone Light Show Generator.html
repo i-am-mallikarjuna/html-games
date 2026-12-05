@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>3D Drone Light Show Generator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #030612; color: #f8fafc; font-family: Inter, sans-serif; }
+    canvas#showCanvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+    input[type="range"] { appearance: none; background: rgba(148,163,184,.25); height: 5px; border-radius: 999px; outline: none; }
+    input[type="range"]::-webkit-slider-thumb { appearance: none; width: 15px; height: 15px; border-radius: 50%; background: #fbbf24; cursor: pointer; box-shadow: 0 0 10px rgba(251,191,36,.7); }
+    .drawer-scroll::-webkit-scrollbar { width: 4px; }
+    .drawer-scroll::-webkit-scrollbar-thumb { background: rgba(148,163,184,.3); border-radius: 999px; }
+  </style>
+</head>
+<body>
+  <canvas id="showCanvas" aria-label="Animated drone light show"></canvas>
+  <div class="fixed top-4 left-4 z-30 flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-slate-950/70 border border-white/10 backdrop-blur-md shadow-xl">
+    <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shadow-[0_0_8px_#fbbf24]"></span>
+    <span class="text-xs font-extrabold tracking-widest uppercase text-amber-300">Drone Show</span>
+    <span id="stageLabel" class="text-xs font-medium text-slate-300 border-l border-white/10 pl-2.5">Stage 1 • Launch</span>
+  </div>
+
+  <aside class="fixed top-4 right-4 z-30 w-[305px] sm:w-[330px] max-h-[calc(100vh-32px)] flex flex-col rounded-2xl bg-slate-950/85 border border-white/15 backdrop-blur-xl shadow-2xl">
+    <header class="flex items-center justify-between px-4 py-3 border-b border-white/10">
+      <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-amber-400"></span><h1 class="text-sm font-bold">Drone Show Studio</h1></div>
+      <button id="toggleDrawer" class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 text-[11px]">Minimize</button>
+    </header>
+    <div id="drawerBody" class="drawer-scroll overflow-y-auto p-4 space-y-3.5 text-xs">
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between"><label class="font-semibold text-slate-200 uppercase tracking-wider text-[11px]">1. Portrait Photo</label><button id="resetSample" class="text-[11px] text-amber-400 underline underline-offset-2">Use Sample</button></div>
+        <div class="flex items-center gap-3 p-2.5 rounded-xl bg-white/5 border border-white/10">
+          <canvas id="thumbCanvas" width="64" height="64" class="w-14 h-14 rounded-lg bg-slate-900 border border-white/15 object-cover shrink-0"></canvas>
+          <div class="flex-1 min-w-0 space-y-1.5">
+            <label for="imageUpload" class="cursor-pointer inline-flex items-center justify-center w-full px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 font-semibold text-xs">Upload Photo</label>
+            <input id="imageUpload" type="file" accept="image/*" class="hidden">
+            <p id="fileName" class="text-[11px] text-slate-400 truncate">Sample: Halftone Portrait</p>
+          </div>
+        </div>
+      </div>
+      <div class="space-y-1.5">
+        <label for="nameInput" class="block font-semibold text-slate-200 uppercase tracking-wider text-[11px]">2. Illuminated Name / Text</label>
+        <input id="nameInput" type="text" maxlength="18" placeholder="Enter name or text..." class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/15 focus:border-amber-400 focus:outline-none text-white font-bold tracking-widest uppercase text-sm placeholder:text-slate-500">
+      </div>
+      <div class="space-y-1.5">
+        <div class="flex justify-between"><label for="threshold" class="font-semibold text-slate-200 uppercase tracking-wider text-[11px]">3. Contrast Cutoff</label><span id="thresholdValue" class="text-amber-300 font-bold">10%</span></div>
+        <input id="threshold" type="range" min="1" max="25" value="10" class="w-full">
+      </div>
+      <div class="space-y-1.5">
+        <label class="block font-semibold text-slate-200 uppercase tracking-wider text-[11px]">4. LED Color Theme</label>
+        <div id="themes" class="grid grid-cols-3 gap-1.5">
+          <button data-theme="gold" class="theme-btn px-2 py-2 rounded-xl bg-white/5 border border-white/10 text-slate-300 flex items-center justify-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-300"></span>Warm Gold</button>
+          <button data-theme="spectrum" class="theme-btn px-2 py-2 rounded-xl bg-white/5 border border-white/10 text-slate-300 flex items-center justify-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-gradient-to-tr from-emerald-400 via-sky-400 to-rose-400"></span>Spectrum</button>
+          <button data-theme="original" class="theme-btn px-2 py-2 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-200 flex items-center justify-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-gradient-to-tr from-rose-400 via-amber-300 to-cyan-300"></span>Original</button>
+        </div>
+      </div>
+      <div class="pt-2 border-t border-white/10 text-center"><p class="text-[11px] text-slate-400">Made by: <span class="text-amber-300 font-semibold">@i.am.mallikarjuna</span></p></div>
+    </div>
+  </aside>
+
+  <script>
+    const canvas = document.querySelector('#showCanvas');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const thumb = document.querySelector('#thumbCanvas');
+    const thumbCtx = thumb.getContext('2d');
+    const stageLabel = document.querySelector('#stageLabel');
+    const fileName = document.querySelector('#fileName');
+    const upload = document.querySelector('#imageUpload');
+    const nameInput = document.querySelector('#nameInput');
+    const cutoff = document.querySelector('#threshold');
+    const thresholdValue = document.querySelector('#thresholdValue');
+    const drones = [];
+    const stars = [];
+    const settings = { theme: 'original', cutoff: 0.1, text: '' };
+    const timeline = { launch: 3.2, sphere: 7, morph: 10.2 };
+    let width = innerWidth, height = innerHeight, dpr = 1, elapsed = 0, lastTime = performance.now();
+    let portrait = null, portraitPoints = [], textPoints = [];
+    let drag = { active: false, x: 0, y: 0, rx: 0, ry: 0 };
+
+    function sampleImage(source) {
+      portraitPoints = [];
+      if (!source) return;
+      const aspect = (source.naturalWidth || source.width) / (source.naturalHeight || source.height);
+      const w = Math.max(24, Math.round(76 * Math.min(aspect, 1)));
+      const h = Math.max(24, Math.round(76 / Math.max(aspect, 1)));
+      const off = document.createElement('canvas');
+      off.width = w; off.height = h;
+      const c = off.getContext('2d', { willReadFrequently: true });
+      c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.drawImage(source, 0, 0, w, h);
+      const pixels = c.getImageData(0, 0, w, h).data;
+      const luminance = [];
+      let low = 1, high = 0;
+      for (let i = 0; i < w * h; i++) {
+        const value = (0.299 * pixels[i * 4] + 0.587 * pixels[i * 4 + 1] + 0.114 * pixels[i * 4 + 2]) / 255;
+        luminance[i] = value; low = Math.min(low, value); high = Math.max(high, value);
+      }
+      const span = Math.max(0.15, high - low);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x, lum = Math.pow(Math.max(0, (luminance[i] - low) / span), 0.85);
+        if (lum >= settings.cutoff) portraitPoints.push({
+          x: (x / Math.max(1, w - 1) - 0.5) * 2,
+          y: (y / Math.max(1, h - 1) - 0.5) * 2,
+          lum, color: [pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2]]
+        });
+      }
+      if (portraitPoints.length > 1200) {
+        const stride = portraitPoints.length / 1200;
+        portraitPoints = Array.from({ length: 1200 }, (_, i) => portraitPoints[Math.floor(i * stride)]);
+      }
+      drawThumbnail(source);
+      mapTargets();
+    }
+
+    function drawThumbnail(source) {
+      thumbCtx.fillStyle = '#0f172a'; thumbCtx.fillRect(0, 0, 64, 64);
+      const sw = source.naturalWidth || source.width, sh = source.naturalHeight || source.height;
+      const scale = Math.min(64 / sw, 64 / sh), w = sw * scale, h = sh * scale;
+      thumbCtx.drawImage(source, (64 - w) / 2, (64 - h) / 2, w, h);
+    }
+
+    function makeSample() {
+      const c = document.createElement('canvas'); c.width = 180; c.height = 210;
+      const g = c.getContext('2d');
+      g.fillStyle = '#06070b'; g.fillRect(0, 0, c.width, c.height);
+      const face = g.createRadialGradient(82, 75, 8, 92, 94, 78);
+      face.addColorStop(0, '#fff0df'); face.addColorStop(0.62, '#d99972'); face.addColorStop(1, '#573522');
+      g.fillStyle = '#51331f'; g.beginPath(); g.ellipse(90, 93, 65, 87, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = face; g.beginPath(); g.ellipse(90, 96, 42, 59, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#342016';
+      for (const x of [74, 106]) { g.beginPath(); g.ellipse(x, 91, 7, 4, 0, 0, Math.PI * 2); g.fill(); }
+      g.strokeStyle = '#6e352c'; g.lineWidth = 3; g.beginPath(); g.arc(90, 119, 14, 0.2, Math.PI - 0.2); g.stroke();
+      g.fillStyle = '#9b5b39'; g.fillRect(62, 151, 56, 59);
+      return c;
+    }
+
+    function mapTargets() {
+      textPoints = [];
+      const text = settings.text.trim().toUpperCase();
+      if (text) {
+        const c = document.createElement('canvas'); c.width = Math.max(160, text.length * 38); c.height = 54;
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.font = '700 36px Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(text, c.width / 2, c.height / 2);
+        const pixels = g.getImageData(0, 0, c.width, c.height).data;
+        for (let y = 2; y < c.height; y += 4) for (let x = 2; x < c.width; x += 4) {
+          if (pixels[(y * c.width + x) * 4 + 3] > 100) textPoints.push({ x: (x / c.width - 0.5) * 2, y: (y / c.height - 0.5) * 2 });
+        }
+      }
+      const textBudget = Math.floor(drones.length * 0.2);
+      if (textPoints.length > textBudget && textBudget > 0) textPoints = textPoints.filter((_, i) => i % Math.ceil(textPoints.length / textBudget) === 0);
+      const portraitBudget = Math.max(0, drones.length - textPoints.length);
+      if (portraitPoints.length > portraitBudget && portraitBudget > 0) portraitPoints = portraitPoints.filter((_, i) => i % Math.ceil(portraitPoints.length / portraitBudget) === 0);
+      const imageAspect = portrait ? (portrait.naturalWidth || portrait.width) / (portrait.naturalHeight || portrait.height) : 180 / 210;
+      const ph = Math.min(height * 0.62, width * 0.8 / imageAspect), pw = ph * imageAspect;
+      const top = Math.max(60, height * 0.08), centerY = top + ph / 2;
+      const textY = centerY + ph * 0.55;
+      drones.forEach((d, i) => {
+        if (i < portraitPoints.length) {
+          const p = portraitPoints[i]; d.tx = width / 2 + p.x * pw / 2; d.ty = centerY + p.y * ph / 2; d.lum = p.lum; d.color = p.color; d.text = false; d.final = true;
+        } else if (i < portraitPoints.length + textPoints.length) {
+          const p = textPoints[i - portraitPoints.length]; d.tx = width / 2 + p.x * Math.min(width * 0.82, Math.max(pw, text.length * 34)) / 2; d.ty = textY + p.y * 22; d.lum = 0.85; d.color = [255, 242, 210]; d.text = true; d.final = true;
+        } else {
+          const a = i / drones.length * Math.PI * 2; d.tx = width / 2 + Math.cos(a) * pw * 0.58; d.ty = centerY + Math.sin(a) * ph * 0.58; d.lum = 0; d.text = false; d.final = false;
+        }
+      });
+    }
+
+    function init() {
+      width = innerWidth; height = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(width * dpr); canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const count = Math.max(700, Math.min(1700, Math.round(width * height / 620)));
+      drones.length = 0;
+      const angle = Math.PI * (3 - Math.sqrt(5)), radius = Math.min(width, height) * 0.24;
+      for (let i = 0; i < count; i++) {
+        const y = 1 - 2 * i / Math.max(1, count - 1), r = Math.sqrt(1 - y * y), theta = angle * i;
+        drones.push({
+          x: Math.random() * width, y: height + Math.random() * 140,
+          launchX: Math.random() * width, launchY: height + Math.random() * 150,
+          sx: Math.cos(theta) * r * radius, sy: y * radius, sz: Math.sin(theta) * r * radius,
+          tx: width / 2, ty: height / 2, lum: 0, color: [255, 224, 160],
+          phase: Math.random() * Math.PI * 2, swirl: i / count * Math.PI * 8, hue: i / count * 360
+        });
+      }
+      stars.length = 0;
+      for (let i = 0; i < Math.min(180, width * height / 7500); i++) stars.push({ x: Math.random() * width, y: Math.random() * height * 0.8, r: Math.random() * 1.2 + 0.4, phase: Math.random() * 7 });
+      if (portrait) sampleImage(portrait); else mapTargets();
+    }
+
+    function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+    function draw(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000); lastTime = now; elapsed += dt;
+      stageLabel.textContent = elapsed < timeline.launch ? 'Stage 1 • Launch' : elapsed < timeline.sphere ? 'Stage 2 • 3D Sphere' : elapsed < timeline.morph ? 'Stage 3 • Swarm Morph' : 'Stage 4 • Portrait Hold';
+      const sky = ctx.createLinearGradient(0, 0, 0, height); sky.addColorStop(0, '#02040c'); sky.addColorStop(0.55, '#060c1f'); sky.addColorStop(1, '#0b142e');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, width, height);
+      for (const s of stars) { ctx.fillStyle = `rgba(226,232,240,${0.25 + 0.55 * (0.5 + 0.5 * Math.sin(elapsed * 2 + s.phase))})`; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill(); }
+      const cy = height * 0.44, focal = Math.max(480, Math.min(width, height) * 0.95), render = [];
+      for (const d of drones) {
+        const ry = elapsed * 0.85 + drag.ry, rx = 0.24 + Math.sin(elapsed * 0.45) * 0.12 + drag.rx;
+        const x1 = d.sx * Math.cos(ry) - d.sz * Math.sin(ry), z1 = d.sz * Math.cos(ry) + d.sx * Math.sin(ry);
+        const y2 = d.sy * Math.cos(rx) - z1 * Math.sin(rx), z2 = z1 * Math.cos(rx) + d.sy * Math.sin(rx);
+        const persp = focal / Math.max(140, focal + z2), sx = width / 2 + x1 * persp, sy = cy + y2 * persp;
+        let x, y, bright;
+        if (elapsed < timeline.launch) {
+          const t = ease(elapsed / timeline.launch); x = d.launchX + (sx - d.launchX) * t; y = d.launchY + (sy - d.launchY) * t; bright = 0.35 + t * 0.65;
+        } else if (elapsed < timeline.sphere) { x = sx; y = sy; bright = 1; }
+        else if (elapsed < timeline.morph) {
+          const raw = (elapsed - timeline.sphere) / (timeline.morph - timeline.sphere), t = ease(raw), swirl = Math.sin(raw * Math.PI) * Math.min(width, height) * 0.14;
+          x = sx + (d.tx - sx) * t + Math.cos(d.swirl + raw * 4.2) * swirl;
+          y = sy + (d.ty - sy) * t + Math.sin(d.swirl + raw * 4.2) * swirl;
+          bright = (1 - t) + (d.final ? d.lum : 0) * t;
+        } else { x = d.tx + Math.cos(elapsed * 1.8 + d.phase) * 0.8; y = d.ty + Math.sin(elapsed * 1.5 + d.phase) * 0.8; bright = d.final ? d.lum * (0.92 + 0.08 * Math.sin(elapsed * 3 + d.phase)) : 0; }
+        d.x += (x - d.x) * Math.min(1, dt * 11); d.y += (y - d.y) * Math.min(1, dt * 11);
+        render.push({ d, bright, depth: elapsed < timeline.sphere ? z2 : -bright });
+      }
+      render.sort((a, b) => b.depth - a.depth);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      for (const item of render) {
+        const { d, bright } = item; if (bright <= 0.02) continue;
+        const [r, g, b] = settings.theme === 'gold' ? [255, 190, 48] : settings.theme === 'spectrum' ? [80, 205, 255] : d.color;
+        if (settings.theme === 'spectrum') {
+          ctx.fillStyle = `hsla(${(d.hue + elapsed * 28) % 360},92%,64%,${0.25 * bright})`;
+        } else ctx.fillStyle = `rgba(${r},${g},${b},${0.2 * bright})`;
+        ctx.beginPath(); ctx.arc(d.x, d.y, d.text ? 2 : 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = settings.theme === 'spectrum' ? `hsla(${(d.hue + elapsed * 28) % 360},95%,70%,${Math.min(1, 0.35 + bright * 0.65)})` : `rgba(${Math.min(255, r + 35)},${Math.min(255, g + 35)},${Math.min(255, b + 35)},${Math.min(1, 0.35 + bright * 0.65)})`;
+        ctx.beginPath(); ctx.arc(d.x, d.y, d.text ? 1 : 1.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+      const groundY = height - Math.max(54, height * 0.085);
+      ctx.fillStyle = '#040712';
+      for (let x = -8; x < width; x += 54) { const h = 30 + ((x * 17) % 47 + 47) % 47; ctx.fillRect(x, height - h, 50, h + 8); ctx.fillStyle = 'rgba(250,220,145,.24)'; for (let wy = height - h + 9; wy < height - 8; wy += 12) if ((x + wy) % 3) ctx.fillRect(x + 10, wy, 2, 3); ctx.fillStyle = '#040712'; }
+      const ground = ctx.createLinearGradient(0, groundY, 0, height); ground.addColorStop(0, 'rgba(3,6,18,0)'); ground.addColorStop(1, '#02040a'); ctx.fillStyle = ground; ctx.fillRect(0, groundY, width, height - groundY);
+      requestAnimationFrame(draw);
+    }
+
+    upload.addEventListener('change', event => {
+      const file = event.target.files && event.target.files[0]; if (!file) return;
+      const image = new Image();
+      image.onload = () => { portrait = image; fileName.textContent = file.name; sampleImage(image); elapsed = timeline.sphere + 0.15; };
+      image.onerror = () => { fileName.textContent = 'Could not load image'; };
+      image.src = URL.createObjectURL(file);
+    });
+    document.querySelector('#resetSample').addEventListener('click', () => {
+      portrait = makeSample(); fileName.textContent = 'Sample: Halftone Portrait'; upload.value = ''; sampleImage(portrait); elapsed = timeline.sphere + 0.15;
+    });
+    nameInput.addEventListener('input', () => { settings.text = nameInput.value; mapTargets(); });
+    cutoff.addEventListener('input', () => { settings.cutoff = Number(cutoff.value) / 100; thresholdValue.textContent = `${cutoff.value}%`; if (portrait) sampleImage(portrait); });
+    document.querySelectorAll('.theme-btn').forEach(button => button.addEventListener('click', () => {
+      settings.theme = button.dataset.theme;
+      document.querySelectorAll('.theme-btn').forEach(b => b.className = b === button
+        ? 'theme-btn px-2 py-2 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-200 flex items-center justify-center gap-1.5'
+        : 'theme-btn px-2 py-2 rounded-xl bg-white/5 border border-white/10 text-slate-300 flex items-center justify-center gap-1.5');
+    }));
+    document.querySelector('#toggleDrawer').addEventListener('click', event => {
+      const body = document.querySelector('#drawerBody'); body.classList.toggle('hidden'); event.currentTarget.textContent = body.classList.contains('hidden') ? 'Expand' : 'Minimize';
+    });
+    canvas.addEventListener('pointerdown', event => { drag.active = true; drag.x = event.clientX; drag.y = event.clientY; canvas.setPointerCapture(event.pointerId); });
+    canvas.addEventListener('pointermove', event => {
+      if (!drag.active) return;
+      drag.ry += (event.clientX - drag.x) * 0.007; drag.rx = Math.max(-0.8, Math.min(0.8, drag.rx + (event.clientY - drag.y) * 0.005));
+      drag.x = event.clientX; drag.y = event.clientY;
+    });
+    canvas.addEventListener('pointerup', () => { drag.active = false; });
+    window.addEventListener('resize', init);
+    portrait = makeSample(); init(); sampleImage(portrait); requestAnimationFrame(draw);
+  </script>
+</body>
+</html>
