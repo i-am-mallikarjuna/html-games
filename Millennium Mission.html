@@ -36,7 +36,7 @@
   .side { display: flex; flex-direction: column; align-items: center; gap: 10px; }
   .row { display: flex; gap: 6px; }
   .fire { width: 90px; height: 90px; border-radius: 50%; background: linear-gradient(#ff9ec4, #d0679a); color: #fff; font-size: 1rem; }
-  .rot { width: 52px; height: 40px; font-size: 1.3rem; }
+  .rot { font-size: 1.3rem; }
   .small { min-width: 44px; height: 34px; padding: 0 8px; font-size: .7rem; border-radius: 10px; }
   .help { margin-top: 14px; font-size: .8rem; color: #8d95a6; text-align: center; line-height: 1.6; }
   .help a { color: #e39ac0; }
@@ -64,9 +64,9 @@
     <div class="screen"><canvas id="c"></canvas></div>
     <div class="pad">
       <div class="dpad">
-        <span></span><button class="btn" data-a="up">▲</button><span></span>
+        <span></span><button class="btn" data-a="up">▲</button><button class="btn rot" data-a="rotl" aria-label="Tilt up">⟲</button>
         <button class="btn" data-a="left">◀</button><span></span><button class="btn" data-a="right">▶</button>
-        <span></span><button class="btn" data-a="down">▼</button><span></span>
+        <span></span><button class="btn" data-a="down">▼</button><button class="btn rot" data-a="rotr" aria-label="Tilt down">⟳</button>
       </div>
       <div class="side">
         <div class="row">
@@ -75,10 +75,6 @@
           <button class="btn small" id="fs" aria-label="Fullscreen">⛶</button>
         </div>
         <button class="btn fire" data-a="fire">FIRE</button>
-        <div class="row">
-          <button class="btn rot" data-a="rotl" aria-label="Rotate left">⟲</button>
-          <button class="btn rot" data-a="rotr" aria-label="Rotate right">⟳</button>
-        </div>
       </div>
     </div>
   </div>
