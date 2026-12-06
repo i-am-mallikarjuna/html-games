@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Millennium Mission</title>
+<link rel="icon" href="https://i-am-mallikarjuna.github.io/favicon.ico" />
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: radial-gradient(circle at 50% 0%, #3a4152, #14161c 70%);
+    color: #cfd6e4;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 100vh; padding: 16px;
+    user-select: none; -webkit-user-select: none;
+  }
+  .phone {
+    width: min(94vw, 520px);
+    background: linear-gradient(160deg, #5b6170, #2c303a);
+    border-radius: 28px; padding: 16px 18px 22px;
+    box-shadow: 0 20px 50px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.15);
+  }
+  .brand { text-align: center; font-weight: 700; letter-spacing: .35em; font-size: .75rem; color: #c3c8d3; margin-bottom: 10px; }
+  .screen { background: #0d1117; border-radius: 10px; padding: 8px; box-shadow: inset 0 2px 8px rgba(0,0,0,.8); }
+  canvas { display: block; width: 100%; aspect-ratio: 160 / 128; border-radius: 4px; background: #d7e8f2; touch-action: none; }
+  .pad { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; gap: 10px; touch-action: none; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(3, 52px); gap: 4px; }
+  .btn {
+    border: none; border-radius: 14px; cursor: pointer; touch-action: none;
+    background: linear-gradient(#e9ecf2, #b9bfcb); color: #2b303b;
+    font-weight: 700; font-size: 1.1rem; box-shadow: 0 3px 0 #7d8493;
+  }
+  .btn.on { transform: translateY(2px); box-shadow: 0 1px 0 #7d8493; }
+  .side { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .fire { width: 90px; height: 90px; border-radius: 50%; background: linear-gradient(#ff9ec4, #d0679a); color: #fff; font-size: 1rem; }
+  .small { width: 70px; height: 34px; font-size: .75rem; border-radius: 10px; }
+  .help { margin-top: 14px; font-size: .8rem; color: #8d95a6; text-align: center; line-height: 1.6; }
+  .help a { color: #e39ac0; }
+  @media (hover: hover) and (pointer: fine) { .pad { display: none; } }
+</style>
+</head>
+<body>
+  <div class="phone">
+    <div class="brand">MILLENNIUM&nbsp;MISSION</div>
+    <div class="screen"><canvas id="c"></canvas></div>
+    <div class="pad">
+      <div class="dpad">
+        <span></span><button class="btn" data-a="up">▲</button><span></span>
+        <button class="btn" data-a="left">◀</button><span></span><button class="btn" data-a="right">▶</button>
+        <span></span><button class="btn" data-a="down">▼</button><span></span>
+      </div>
+      <div class="side">
+        <button class="btn fire" data-a="fire">FIRE</button>
+        <div style="display:flex;gap:8px">
+          <button class="btn small" data-a="pause">PAUSE</button>
+          <button class="btn small" data-a="mute">SOUND</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="help">
+    Arrows / WASD to move · Space to fire · P to pause · M for sound<br />
+    A fan-made tribute to the Nokia 2600 game · <a href="./">More games</a>
+  </p>
+
+<script>
+(() => {
+  const W = 160, H = 128, PH = 118, S = 4;
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  cv.width = W * S; cv.height = H * S;
+  ctx.setTransform(S, 0, 0, S, 0, 0);
+
+  const C = {
+    bg: '#d7e8f2', ink: '#1f2a44', hud: '#b8cfdf',
+    wall: '#f2bcd3', wallMid: '#e29cc0', wallEdge: '#a970c9',
+  };
+
+  const SPR = {
+    ship: [
+      '##.........',
+      '.###.......',
+      '.######....',
+      '###########',
+      '.######....',
+      '.###.......',
+      '##.........',
+    ],
+    mine: [
+      '#..#..#',
+      '.#####.',
+      '.##.##.',
+      '###.###',
+      '.##.##.',
+      '.#####.',
+      '#..#..#',
+    ],
+    saucer: [
+      '...###...',
+      '..#####..',
+      '#########',
+      '.#.#.#.#.',
+      '..#####..',
+    ],
+    gunner: [
+      '.....###',
+      '...#####',
+      '..####..',
+      '########',
+      '..####..',
+      '...#####',
+      '.....###',
+    ],
+    life: [
+      '##...',
+      '#####',
+      '##...',
+    ],
+  };
+  const POINTS = { mine: 10, saucer: 20, gunner: 40 };
+
+  // ---------- Sound (simple generated beeps) ----------
+  let AC = null;
+  let muted = localStorage.getItem('mm-muted') === '1';
+  function tone(f, d, type = 'square', v = 0.04, slide = 0, delay = 0) {
+    if (muted) return;
+    try {
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      const t = AC.currentTime + delay;
+      const o = AC.createOscillator(), g = AC.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f, t);
+      if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + slide), t + d);
+      g.gain.setValueAtTime(v, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g).connect(AC.destination);
+      o.start(t); o.stop(t + d + 0.02);
+    } catch (e) { /* audio unavailable */ }
+  }
+  const SFX = {
+    blip: () => tone(900, 0.03, 'square', 0.02),
+    shoot: () => tone(1300, 0.05, 'square', 0.02, -700),
+    eshot: () => tone(500, 0.06, 'square', 0.015, -200),
+    boom: () => tone(220, 0.22, 'sawtooth', 0.04, -170),
+    hit: () => tone(140, 0.5, 'square', 0.06, -100),
+    bonus: () => [660, 880, 1320].forEach((f, i) => tone(f, 0.08, 'square', 0.035, 0, i * 0.07)),
+    clear: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.12, 'square', 0.035, 0, i * 0.12)),
+    over: () => [440, 349, 294, 220].forEach((f, i) => tone(f, 0.2, 'square', 0.045, 0, i * 0.2)),
+  };
+
+  // ---------- Cave ----------
+  let cave = [], sAcc = 0, cC = PH / 2, cG = 84, cV = 0, gapTarget = 84;
+  function genCol() {
+    cG += (gapTarget - cG) * 0.01;
+    cV += (Math.random() - 0.5) * 0.6;
+    cV *= 0.92;
+    cV = Math.max(-1.2, Math.min(1.2, cV));
+    cC += cV;
+    const half = cG / 2, minC = half + 3, maxC = PH - 3 - half;
+    if (cC < minC) { cC = minC; cV = Math.abs(cV); }
+    if (cC > maxC) { cC = maxC; cV = -Math.abs(cV); }
+    return {
+      t: Math.round(cC - half) + (Math.random() < 0.3 ? 1 : 0),
+      b: Math.round(cC + half) - (Math.random() < 0.3 ? 1 : 0),
+    };
+  }
+  function resetCave() {
+    cC = PH / 2; cG = gapTarget = 84; cV = 0; sAcc = 0;
+    cave = [];
+    for (let i = 0; i < W + 3; i++) cave.push(genCol());
+  }
+  function scrollCave(dt) {
+    sAcc += spd * dt;
+    while (sAcc >= 1) { sAcc -= 1; cave.shift(); cave.push(genCol()); }
+  }
+  const colAt = (x) => cave[Math.max(0, Math.min(cave.length - 1, Math.floor(x + sAcc)))];
+  function hitsWall(x, y, w, h) {
+    for (let i = Math.floor(x + sAcc); i <= Math.floor(x + w - 1 + sAcc); i++) {
+      const c = cave[i];
+      if (c && (y < c.t || y + h > c.b)) return true;
+    }
+    return false;
+  }
+
+  // ---------- Game state ----------
+  const MENU = ['New mission', 'Instructions', 'High scores'];
+  const MISSION_TIME = 45;
+  let state = 'menu', sel = 0, stateT = 0, time = 0;
+  let score = 0, lives = 3, mission = 1, missionT = MISSION_TIME, spawnT = 0, spd = 22, clearT = 0, newHigh = false;
+  let P = { x: 18, y: PH / 2 - 3, w: 11, h: 7, cool: 0, inv: 0, dbl: 0 };
+  let bullets = [], enemies = [], ebullets = [], bonuses = [], parts = [];
+
+  const loadScores = () => { try { return JSON.parse(localStorage.getItem('mm-scores')) || []; } catch { return []; } };
+  function saveScore(s, m) {
+    const list = loadScores();
+    list.push({ s, m });
+    list.sort((a, b) => b.s - a.s);
+    const top = list.slice(0, 5);
+    localStorage.setItem('mm-scores', JSON.stringify(top));
+    return top[0].s === s && s > 0;
+  }
+
+  function startGame() {
+    score = 0; lives = 3; mission = 1; newHigh = false;
+    P = { x: 18, y: PH / 2 - 3, w: 11, h: 7, cool: 0, inv: 1.5, dbl: 0 };
+    bullets = []; enemies = []; ebullets = []; bonuses = []; parts = [];
+    resetCave();
+    startMission();
+    state = 'play';
+  }
+  function startMission() {
+    missionT = MISSION_TIME;
+    spawnT = 1.5;
+    spd = 22 + mission * 4;
+    gapTarget = Math.max(44, 84 - (mission - 1) * 7);
+  }
+
+  function explode(x, y, n = 10) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = 15 + Math.random() * 45;
+      parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.3 + Math.random() * 0.4 });
+    }
+  }
+
+  function safeY() {
+    const c = colAt(P.x + P.w / 2);
+    return (c.t + c.b) / 2 - P.h / 2;
+  }
+
+  function loseLife() {
+    if (P.inv > 0 || state !== 'play') return;
+    lives--;
+    explode(P.x + 5, P.y + 3, 18);
+    SFX.hit();
+    P.dbl = 0;
+    if (lives <= 0) {
+      state = 'gameover'; stateT = 0;
+      newHigh = saveScore(score, mission);
+      setTimeout(SFX.over, 300);
+      return;
+    }
+    P.inv = 2;
+    P.y = safeY();
+  }
+
+  function spawn() {
+    const r = Math.random();
+    let type = 'mine';
+    if (mission >= 2 && r < 0.25) type = 'gunner';
+    else if (r < 0.6) type = 'saucer';
+    const spr = SPR[type], w = spr[0].length, h = spr.length;
+    const c = cave[cave.length - 1];
+    const lo = c.t + 2, hi = c.b - h - 2;
+    if (hi <= lo) return;
+    const y = lo + Math.random() * (hi - lo);
+    enemies.push({ type, x: W + 2, y, base: y, w, h, hp: type === 'gunner' ? 2 : 1, t: Math.random() * 6, fire: 1 + Math.random(), flash: 0 });
+  }
+
+  const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  const playerBox = () => ({ x: P.x + 1, y: P.y + 1, w: P.w - 2, h: P.h - 2 });
+
+  // ---------- Input ----------
+  const held = {};
+  function press(a) {
+    if (AC && AC.state === 'suspended') AC.resume();
+    held[a] = true;
+    onAction(a);
+  }
+  function release(a) { held[a] = false; }
+
+  function onAction(a) {
+    if (a === 'mute') {
+      muted = !muted;
+      localStorage.setItem('mm-muted', muted ? '1' : '0');
+      SFX.blip();
+      return;
+    }
+    switch (state) {
+      case 'menu':
+        if (a === 'up') { sel = (sel + MENU.length - 1) % MENU.length; SFX.blip(); }
+        if (a === 'down') { sel = (sel + 1) % MENU.length; SFX.blip(); }
+        if (a === 'fire') selectMenu();
+        break;
+      case 'instructions':
+      case 'scores':
+        if (a === 'fire' || a === 'pause') { state = 'menu'; SFX.blip(); }
+        break;
+      case 'play':
+        if (a === 'pause') { state = 'paused'; SFX.blip(); }
+        break;
+      case 'paused':
+        if (a === 'pause' || a === 'fire') { state = 'play'; SFX.blip(); }
+        if (a === 'down') { state = 'menu'; SFX.blip(); }
+        break;
+      case 'gameover':
+        if (a === 'fire' && stateT > 1) { state = 'menu'; SFX.blip(); }
+        break;
+    }
+  }
+  function selectMenu() {
+    SFX.blip();
+    if (sel === 0) startGame();
+    else if (sel === 1) state = 'instructions';
+    else state = 'scores';
+  }
+
+  const KEYS = {
+    ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
+    ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+    Space: 'fire', Enter: 'fire', KeyJ: 'fire', KeyK: 'fire',
+    KeyP: 'pause', Escape: 'pause', KeyM: 'mute',
+  };
+  addEventListener('keydown', (e) => {
+    const a = KEYS[e.code];
+    if (!a) return;
+    e.preventDefault();
+    if (e.repeat) { held[a] = true; return; }
+    press(a);
+  });
+  addEventListener('keyup', (e) => { const a = KEYS[e.code]; if (a) release(a); });
+  addEventListener('blur', () => { for (const k in held) held[k] = false; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') state = 'paused'; });
+
+  document.querySelectorAll('[data-a]').forEach((b) => {
+    const a = b.dataset.a;
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('on'); press(a); });
+    const up = () => { b.classList.remove('on'); release(a); };
+    b.addEventListener('pointerup', up);
+    b.addEventListener('pointercancel', up);
+    b.addEventListener('pointerleave', up);
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+  });
+
+  cv.addEventListener('pointerdown', (e) => {
+    if (AC && AC.state === 'suspended') AC.resume();
+    const r = cv.getBoundingClientRect();
+    const y = ((e.clientY - r.top) / r.height) * H;
+    if (state === 'menu') {
+      const i = Math.floor((y - 47) / 13);
+      if (i >= 0 && i < MENU.length) { sel = i; selectMenu(); }
+    } else if (state !== 'play') {
+      onAction('fire');
+    }
+  });
+
+  // ---------- Update ----------
+  function update(dt) {
+    time += dt; stateT += dt;
+
+    if (state === 'paused' || state === 'instructions' || state === 'scores') return;
+    if (state === 'menu') { spd = 22; scrollCave(dt); return; }
+
+    scrollCave(dt);
+
+    if (state === 'play' || state === 'clear') {
+      const v = 70;
+      if (held.up) P.y -= v * dt;
+      if (held.down) P.y += v * dt;
+      if (held.left) P.x -= v * dt;
+      if (held.right) P.x += v * dt;
+      P.x = Math.max(2, Math.min(W - 45, P.x));
+      P.y = Math.max(0, Math.min(PH - P.h, P.y));
+      P.inv = Math.max(0, P.inv - dt);
+      P.dbl = Math.max(0, P.dbl - dt);
+      P.cool -= dt;
+      if (held.fire && P.cool <= 0) {
+        P.cool = 0.18;
+        if (P.dbl > 0) {
+          bullets.push({ x: P.x + P.w, y: P.y + 1, w: 3, h: 1 }, { x: P.x + P.w, y: P.y + 5, w: 3, h: 1 });
+        } else {
+          bullets.push({ x: P.x + P.w, y: P.y + 3, w: 3, h: 1 });
+        }
+        SFX.shoot();
+      }
+    }
+
+    if (state === 'play') {
+      if (hitsWall(P.x + 1, P.y + 1, P.w - 2, P.h - 2)) loseLife();
+
+      missionT -= dt;
+      spawnT -= dt;
+      if (spawnT <= 0) {
+        spawn();
+        spawnT = Math.max(0.45, 1.6 - mission * 0.15) * (0.6 + Math.random() * 0.8);
+      }
+      if (missionT <= 0) {
+        state = 'clear'; clearT = 3;
+        score += mission * 200;
+        enemies.forEach((e) => explode(e.x + e.w / 2, e.y + e.h / 2, 6));
+        enemies = []; ebullets = [];
+        SFX.clear();
+      }
+    }
+
+    if (state === 'clear') {
+      clearT -= dt;
+      if (clearT <= 0) { mission++; startMission(); P.inv = 1; state = 'play'; }
+    }
+
+    // Player bullets
+    for (const b of bullets) {
+      b.x += 160 * dt;
+      if (b.x > W || hitsWall(b.x, b.y, b.w, b.h)) { b.dead = true; parts.push({ x: b.x, y: b.y, vx: -10, vy: 0, life: 0.15 }); }
+    }
+
+    // Enemies
+    for (const e of enemies) {
+      e.t += dt;
+      e.flash = Math.max(0, e.flash - dt);
+      if (e.type === 'mine') {
+        e.x -= (spd + 4) * dt;
+        e.y = e.base + Math.sin(e.t * 3) * 3;
+      } else if (e.type === 'saucer') {
+        e.x -= (spd + 28) * dt;
+        e.y = e.base + Math.sin(e.t * 4) * 10;
+      } else {
+        e.x -= (spd + 8) * dt;
+        e.y += Math.sign(P.y - e.y) * 12 * dt;
+        e.fire -= dt;
+        if (e.fire <= 0 && e.x < W - 10 && e.x > P.x + 20 && state === 'play') {
+          e.fire = 1.6;
+          const dx = P.x - e.x, dy = P.y + 3 - (e.y + 3), d = Math.hypot(dx, dy) || 1;
+          ebullets.push({ x: e.x, y: e.y + 3, w: 2, h: 2, vx: (dx / d) * 65, vy: (dy / d) * 65 });
+          SFX.eshot();
+        }
+      }
+      const c = colAt(e.x + e.w / 2);
+      if (c) {
+        if (e.y < c.t + 1) e.y = c.t + 1;
+        if (e.y + e.h > c.b - 1) e.y = c.b - 1 - e.h;
+      }
+      if (e.x < -12) e.dead = true;
+
+      for (const b of bullets) {
+        if (!b.dead && !e.dead && overlap(b, e)) {
+          b.dead = true;
+          e.hp--; e.flash = 0.1;
+          if (e.hp <= 0) {
+            e.dead = true;
+            score += POINTS[e.type] * mission;
+            explode(e.x + e.w / 2, e.y + e.h / 2);
+            SFX.boom();
+            if (Math.random() < 0.12) {
+              const r = Math.random();
+              bonuses.push({ x: e.x, y: e.y, w: 7, h: 7, kind: r < 0.45 ? 'P' : r < 0.85 ? '$' : 'L' });
+            }
+          }
+        }
+      }
+      if (!e.dead && state === 'play' && P.inv <= 0 && overlap(playerBox(), e)) {
+        e.dead = true;
+        explode(e.x + e.w / 2, e.y + e.h / 2);
+        loseLife();
+      }
+    }
+
+    for (const b of ebullets) {
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      if (b.x < -4 || b.x > W + 4 || b.y < -4 || b.y > PH || hitsWall(b.x, b.y, b.w, b.h)) b.dead = true;
+      else if (state === 'play' && P.inv <= 0 && overlap(playerBox(), b)) { b.dead = true; loseLife(); }
+    }
+
+    for (const g of bonuses) {
+      g.x -= spd * dt;
+      if (g.x < -10) g.dead = true;
+      else if ((state === 'play' || state === 'clear') && overlap(playerBox(), g)) {
+        g.dead = true;
+        SFX.bonus();
+        if (g.kind === 'P') P.dbl = 10;
+        else if (g.kind === 'L') lives = Math.min(5, lives + 1);
+        else score += 100;
+      }
+    }
+
+    for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
+
+    bullets = bullets.filter((b) => !b.dead);
+    enemies = enemies.filter((e) => !e.dead);
+    ebullets = ebullets.filter((b) => !b.dead);
+    bonuses = bonuses.filter((g) => !g.dead);
+    parts = parts.filter((p) => p.life > 0);
+  }
+
+  // ---------- Drawing ----------
+  function rect(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); }
+  function sprite(rows, x, y, c = C.ink) {
+    ctx.fillStyle = c;
+    x = Math.round(x); y = Math.round(y);
+    for (let j = 0; j < rows.length; j++)
+      for (let i = 0; i < rows[j].length; i++)
+        if (rows[j][i] === '#') ctx.fillRect(x + i, y + j, 1, 1);
+  }
+  function text(s, x, y, size = 7, align = 'left', c = C.ink) {
+    ctx.fillStyle = c;
+    ctx.font = `bold ${size}px "Courier New", monospace`;
+    ctx.textAlign = align;
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(s, x, y);
+  }
+  function panel(x, y, w, h) {
+    rect(x, y, w, h, C.ink);
+    rect(x + 1, y + 1, w - 2, h - 2, C.bg);
+  }
+
+  function drawCave() {
+    for (let i = 0; i < cave.length; i++) {
+      const c = cave[i], x = i - sAcc;
+      rect(x, 0, 1.05, c.t, C.wall);
+      rect(x, c.t - 7, 1.05, 3, C.wallMid);
+      rect(x, c.t - 2, 1.05, 2, C.wallEdge);
+      rect(x, c.b, 1.05, PH - c.b, C.wall);
+      rect(x, c.b + 4, 1.05, 3, C.wallMid);
+      rect(x, c.b, 1.05, 2, C.wallEdge);
+    }
+  }
+
+  function drawHud() {
+    rect(0, PH, W, H - PH, C.hud);
+    rect(0, PH, W, 0.5, C.ink);
+    text(String(score).padStart(6, '0'), 3, H - 2.5, 7);
+    text('M' + mission, 58, H - 2.5, 7);
+    const prog = state === 'clear' ? 1 : Math.min(1, 1 - missionT / MISSION_TIME);
+    rect(72, PH + 3, 34, 5, C.ink);
+    rect(73, PH + 4, 32, 3, C.hud);
+    rect(73, PH + 4, 32 * prog, 3, C.ink);
+    if (P.dbl > 0) text('P', 112, H - 2.5, 7);
+    for (let i = 0; i < lives; i++) sprite(SPR.life, W - 8 - i * 7, PH + 3.5);
+  }
+
+  function drawWorld() {
+    rect(0, 0, W, H, C.bg);
+    drawCave();
+
+    for (const g of bonuses) {
+      panel(g.x, g.y, 7, 7);
+      text(g.kind, g.x + 3.5, g.y + 5.8, 6, 'center');
+    }
+    for (const e of enemies) if (!(e.flash > 0)) sprite(SPR[e.type], e.x, e.y);
+    for (const b of bullets) rect(b.x, b.y, b.w, b.h, C.ink);
+    for (const b of ebullets) rect(b.x, b.y, b.w, b.h, C.wallEdge);
+    for (const p of parts) rect(p.x, p.y, 1, 1, C.ink);
+
+    if (state === 'play' || state === 'clear' || state === 'paused') {
+      if (!(P.inv > 0 && Math.floor(P.inv * 10) % 2)) sprite(SPR.ship, P.x, P.y);
+    }
+  }
+
+  function draw() {
+    drawWorld();
+
+    if (state === 'menu') {
+      panel(14, 12, 132, 18);
+      text('MILLENNIUM MISSION', 80, 24, 9, 'center');
+      panel(30, 40, 100, 46);
+      MENU.forEach((m, i) => {
+        const y = 47 + i * 13;
+        if (i === sel) { rect(32, y, 96, 11, C.ink); text(m, 80, y + 8, 7, 'center', C.bg); }
+        else text(m, 80, y + 8, 7, 'center');
+      });
+      rect(0, PH, W, H - PH, C.hud);
+      rect(0, PH, W, 0.5, C.ink);
+      text('▲▼ select   FIRE: ok', 80, H - 2.5, 6, 'center');
+      return;
+    }
+
+    if (state === 'instructions') {
+      panel(6, 6, 148, 116);
+      const lines = [
+        ['INSTRUCTIONS', 8],
+        ['Fly through the cave and', 6],
+        ['shoot everything you see.', 6],
+        ["Don't touch the walls!", 6],
+        ['', 6],
+        ['Move: arrows / WASD', 6],
+        ['Fire: Space   Pause: P', 6],
+        ['Sound on/off: M', 6],
+        ['', 6],
+        ['Bonuses:', 6],
+        ['P double shot  $ +100', 6],
+        ['L extra life', 6],
+      ];
+      lines.forEach(([s, size], i) => text(s, 80, 17 + i * 8.6, size, 'center'));
+      return;
+    }
+
+    if (state === 'scores') {
+      panel(20, 10, 120, 100);
+      text('HIGH SCORES', 80, 23, 8, 'center');
+      const list = loadScores();
+      if (!list.length) text('No scores yet', 80, 60, 7, 'center');
+      list.forEach((r, i) => {
+        text(`${i + 1}.`, 34, 40 + i * 12, 7);
+        text(String(r.s).padStart(6, '0'), 50, 40 + i * 12, 7);
+        text('M' + r.m, 124, 40 + i * 12, 7, 'right');
+      });
+      return;
+    }
+
+    drawHud();
+
+    if (state === 'paused') {
+      panel(38, 40, 84, 34);
+      text('PAUSED', 80, 52, 8, 'center');
+      text('FIRE: resume', 80, 61, 6, 'center');
+      text('▼: quit to menu', 80, 69, 6, 'center');
+    } else if (state === 'clear') {
+      panel(24, 38, 112, 32);
+      text(`MISSION ${mission} COMPLETE`, 80, 51, 7, 'center');
+      text(`Bonus +${mission * 200}`, 80, 62, 7, 'center');
+    } else if (state === 'gameover') {
+      panel(28, 30, 104, 52);
+      text('GAME OVER', 80, 44, 9, 'center');
+      text('Score ' + String(score).padStart(6, '0'), 80, 56, 7, 'center');
+      if (newHigh) text('NEW HIGH SCORE!', 80, 66, 7, 'center');
+      if (stateT > 1) text('FIRE: continue', 80, 76, 6, 'center');
+    } else if (state === 'play' && missionT > MISSION_TIME - 2) {
+      text(`MISSION ${mission}`, 80, 50, 9, 'center');
+    }
+  }
+
+  resetCave();
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
