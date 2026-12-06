@@ -464,9 +464,19 @@
   if (!canFs) fsBtn.style.display = 'none';
   const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
   // Phones play full screen in landscape by default (needs the tap that starts the game)
+  // Mobile browsers only allow fullscreen when a finger lifts (touchend/pointerup/click),
+  // not on the pointerdown that picks a menu item, so remember the wish and retry then.
+  let wantFs = false, rotateShownAt = 0;
   function goFullscreen() {
-    if (canFs && !isFs() && matchMedia('(pointer: coarse)').matches) enterFullscreen();
+    if (!canFs || isFs() || !matchMedia('(pointer: coarse)').matches) return;
+    wantFs = true;
+    enterFullscreen();
   }
+  const retryFs = () => { if (wantFs && !isFs()) enterFullscreen(); };
+  ['pointerup', 'touchend', 'click'].forEach((ev) => document.addEventListener(ev, retryFs, true));
+  const fsChanged = () => { if (isFs()) wantFs = false; };
+  document.addEventListener('fullscreenchange', fsChanged);
+  document.addEventListener('webkitfullscreenchange', fsChanged);
   function toggleFullscreen() {
     if (!canFs) return;
     if (isFs()) {
@@ -476,14 +486,16 @@
     enterFullscreen();
   }
   function enterFullscreen() {
-    const r = (fsEl.requestFullscreen || fsEl.webkitRequestFullscreen).call(fsEl);
+    let r;
+    try { r = (fsEl.requestFullscreen || fsEl.webkitRequestFullscreen).call(fsEl); } catch (e) { return; }
     if (r && r.then) {
       r.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}))
        .catch(() => {});
     }
   }
   fsBtn.addEventListener('click', toggleFullscreen);
-  document.querySelector('.rotate-hint').addEventListener('click', toggleFullscreen);
+  // ignore the tail of the tap that opened full screen (its click lands on this hint)
+  document.querySelector('.rotate-hint').addEventListener('click', () => { if (performance.now() - rotateShownAt > 600) toggleFullscreen(); });
 
   cv.addEventListener('pointerdown', (e) => {
     if (AC && AC.state === 'suspended') AC.resume();
@@ -542,7 +554,9 @@
     const land = innerWidth > innerHeight;
     const imm = land && (fsOn || matchMedia('(max-height: 560px)').matches);
     document.body.classList.toggle('immersive', imm);
-    document.body.classList.toggle('rotate', fsOn && !land);
+    const rot = fsOn && !land;
+    if (rot && !document.body.classList.contains('rotate')) rotateShownAt = performance.now();
+    document.body.classList.toggle('rotate', rot);
     if (fsOn && !land && (state === 'play' || state === 'clear')) openMenu();
     setWidth(imm ? Math.max(160, Math.min(320, Math.round((H * innerWidth) / innerHeight))) : 160);
   }
