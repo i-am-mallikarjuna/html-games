@@ -78,7 +78,7 @@
     </div>
   </div>
   <p class="help">
-    Arrows / WASD to move · Space to fire · P for menu · M for sound · F for fullscreen<br />
+    Arrows / WASD to move · Space to fire (hold to lock aim) · P for menu · M for sound · F for fullscreen<br />
     A fan-made tribute to the Nokia 2600 game · <a href="./">More games</a>
   </p>
 
@@ -257,7 +257,7 @@
   let state = 'menu', sel = 0, stateT = 0, time = 0, hasGame = false;
   const SHIELD_TIME = 7;
   let score = 0, lives = 3, mission = 1, missionT = MISSION_TIME, spawnT = 0, spd = 22, clearT = 0, newHigh = false;
-  let P = { x: 18, y: H / 2 - 3, w: 9, h: 7, cool: 0, inv: 0, dbl: 0, shield: 0 };
+  let P = { x: 18, y: H / 2 - 3, w: 9, h: 7, cool: 0, inv: 0, dbl: 0, shield: 0, ang: 0, aim: 0 };
   let bullets = [], enemies = [], ebullets = [], bonuses = [], parts = [], boss = null, warnT = 0;
 
   const menuItems = () => (hasGame ? ['Continue'] : []).concat(['New mission', 'Instructions', 'High scores']);
@@ -274,7 +274,7 @@
 
   function startGame() {
     score = 0; lives = 3; mission = 1; newHigh = false;
-    P = { x: 18, y: H / 2 - 3, w: 9, h: 7, cool: 0, inv: 1.5, dbl: 0, shield: 0 };
+    P = { x: 18, y: H / 2 - 3, w: 9, h: 7, cool: 0, inv: 1.5, dbl: 0, shield: 0, ang: 0, aim: 0 };
     bullets = []; enemies = []; ebullets = []; bonuses = []; parts = []; boss = null;
     startMission();
     resetCave();
@@ -486,14 +486,19 @@
           if (hitsWall(P.x + 1, P.y + 1, P.w - 2, P.h - 2)) P.y = safeY();
         }
       }
+      // Ship turns toward the direction it moves; holding fire locks the aim
+      const ax = (held.right ? 1 : 0) - (held.left ? 1 : 0), ay = (held.down ? 1 : 0) - (held.up ? 1 : 0);
+      if (!held.fire && (ax || ay)) P.aim = Math.atan2(ay, ax);
+      let da = P.aim - P.ang;
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      P.ang += Math.sign(da) * Math.min(Math.abs(da), 14 * dt);
       P.cool -= dt;
       if (held.fire && P.cool <= 0) {
         P.cool = 0.18;
-        if (P.dbl > 0) {
-          bullets.push({ x: P.x + P.w, y: P.y + 1, w: 3, h: 1 }, { x: P.x + P.w, y: P.y + 5, w: 3, h: 1 });
-        } else {
-          bullets.push({ x: P.x + P.w, y: P.y + 3, w: 3, h: 1 });
-        }
+        const cs = Math.cos(P.ang), sn = Math.sin(P.ang);
+        const cx = P.x + 4.5 + cs * 5, cy = P.y + 3.5 + sn * 5;
+        const shot = (o) => bullets.push({ x: cx - sn * o - 1, y: cy + cs * o - 1, w: 2, h: 2, vx: cs * 160, vy: sn * 160 });
+        if (P.dbl > 0) { shot(-2); shot(2); } else shot(0);
         SFX.shoot();
       }
     }
@@ -560,8 +565,8 @@
 
     // Player bullets
     for (const b of bullets) {
-      b.x += 160 * dt;
-      if (b.x > W || hitsWall(b.x, b.y, b.w, b.h)) { b.dead = true; parts.push({ x: b.x, y: b.y, vx: -10, vy: 0, life: 0.15 }); }
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      if (b.x > W || b.x < -4 || b.y < -4 || b.y > H || hitsWall(b.x, b.y, b.w, b.h)) { b.dead = true; parts.push({ x: b.x, y: b.y, vx: -10, vy: 0, life: 0.15 }); }
     }
 
     // Enemies
@@ -643,9 +648,9 @@
 
   // ---------- Drawing ----------
   function rect(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); }
-  function sprite(rows, x, y, c = C.ink) {
+  function sprite(rows, x, y, c = C.ink, snap = true) {
     ctx.fillStyle = c;
-    x = Math.round(x); y = Math.round(y);
+    if (snap) { x = Math.round(x); y = Math.round(y); }
     for (let j = 0; j < rows.length; j++)
       for (let i = 0; i < rows[j].length; i++)
         if (rows[j][i] === '#') ctx.fillRect(x + i, y + j, 1, 1);
@@ -708,12 +713,22 @@
     }
     for (const e of enemies) if (!(e.flash > 0)) sprite(SPR[e.type], e.x, e.y, e.carry ? C.purple : C.ink);
     if (boss && !(boss.flash > 0)) sprite(SPR.boss, boss.x, boss.y);
-    for (const b of bullets) rect(b.x, b.y, b.w, b.h, C.ink);
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 1;
+    for (const b of bullets) {
+      const k = 1.6 / 160;
+      ctx.beginPath(); ctx.moveTo(b.x + 1 - b.vx * k, b.y + 1 - b.vy * k); ctx.lineTo(b.x + 1 + b.vx * k, b.y + 1 + b.vy * k); ctx.stroke();
+    }
     for (const b of ebullets) rect(b.x, b.y, b.w, b.h, C.eshot);
     for (const p of parts) rect(p.x, p.y, 1, 1, C.ink);
 
     if (state === 'play' || state === 'clear') {
-      if (!(P.inv > 0 && Math.floor(P.inv * 10) % 2)) sprite(SPR.ship, P.x, P.y);
+      if (!(P.inv > 0 && Math.floor(P.inv * 10) % 2)) {
+        ctx.save();
+        ctx.translate(Math.round(P.x) + 4.5, Math.round(P.y) + 3.5);
+        ctx.rotate(P.ang);
+        sprite(SPR.ship, -4.5, -3.5, C.ink, false);
+        ctx.restore();
+      }
       if (P.shield > 0 && (P.shield > 2 || Math.floor(P.shield * 8) % 2)) {
         ctx.strokeStyle = C.purple; ctx.lineWidth = 0.8;
         ctx.setLineDash([2, 1.5]); ctx.lineDashOffset = -time * 6;
@@ -782,8 +797,8 @@
         'Fly through the cave and',
         'shoot everything you see.',
         "Don't touch the walls!",
-        'Beat the boss to finish',
-        'each mission.',
+        'Ship turns as it moves.',
+        'Hold fire to lock aim.',
         'Move: arrows   Fire: Space',
         'Menu: P        Sound: M',
         'P double shot   S shield 7s',
