@@ -24,7 +24,7 @@
   }
   .brand { text-align: center; font-weight: 700; letter-spacing: .35em; font-size: .75rem; color: #c3c8d3; margin-bottom: 10px; }
   .screen { background: #0d1117; border-radius: 10px; padding: 8px; box-shadow: inset 0 2px 8px rgba(0,0,0,.8); }
-  canvas { display: block; width: 100%; aspect-ratio: 160 / 128; border-radius: 4px; background: #d7e8f2; touch-action: none; }
+  canvas { display: block; width: 100%; aspect-ratio: 160 / 128; border-radius: 4px; background: #a6e1f0; touch-action: none; }
   .pad { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; gap: 10px; touch-action: none; }
   .dpad { display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(3, 52px); gap: 4px; }
   .btn {
@@ -34,11 +34,27 @@
   }
   .btn.on { transform: translateY(2px); box-shadow: 0 1px 0 #7d8493; }
   .side { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .row { display: flex; gap: 6px; }
   .fire { width: 90px; height: 90px; border-radius: 50%; background: linear-gradient(#ff9ec4, #d0679a); color: #fff; font-size: 1rem; }
-  .small { width: 70px; height: 34px; font-size: .75rem; border-radius: 10px; }
+  .small { min-width: 44px; height: 34px; padding: 0 8px; font-size: .7rem; border-radius: 10px; }
   .help { margin-top: 14px; font-size: .8rem; color: #8d95a6; text-align: center; line-height: 1.6; }
   .help a { color: #e39ac0; }
   @media (hover: hover) and (pointer: fine) { .pad { display: none; } }
+
+  /* Phone held sideways: controls either side of a bigger screen */
+  @media (orientation: landscape) and (max-height: 560px) {
+    body { padding: 0; }
+    .brand, .help { display: none; }
+    .phone {
+      width: 100vw; height: 100vh; max-width: none; border-radius: 0; padding: 8px 14px;
+      display: flex; align-items: center; justify-content: center; gap: 16px;
+    }
+    .pad { display: contents; }
+    .dpad { order: 1; }
+    .screen { order: 2; height: calc(100vh - 16px); padding: 4px; }
+    canvas { height: 100%; width: auto; }
+    .side { order: 3; }
+  }
 </style>
 </head>
 <body>
@@ -53,40 +69,43 @@
       </div>
       <div class="side">
         <button class="btn fire" data-a="fire">FIRE</button>
-        <div style="display:flex;gap:8px">
-          <button class="btn small" data-a="pause">PAUSE</button>
+        <div class="row">
+          <button class="btn small" data-a="pause">MENU</button>
           <button class="btn small" data-a="mute">SOUND</button>
+          <button class="btn small" id="fs" aria-label="Fullscreen">⛶</button>
         </div>
       </div>
     </div>
   </div>
   <p class="help">
-    Arrows / WASD to move · Space to fire · P to pause · M for sound<br />
+    Arrows / WASD to move · Space to fire · P for menu · M for sound · F for fullscreen<br />
     A fan-made tribute to the Nokia 2600 game · <a href="./">More games</a>
   </p>
 
 <script>
 (() => {
-  const W = 160, H = 128, PH = 118, S = 4;
+  const W = 160, H = 128, S = 4;
   const cv = document.getElementById('c');
   const ctx = cv.getContext('2d');
   cv.width = W * S; cv.height = H * S;
   ctx.setTransform(S, 0, 0, S, 0, 0);
 
   const C = {
-    bg: '#d7e8f2', ink: '#1f2a44', hud: '#b8cfdf',
-    wall: '#f2bcd3', wallMid: '#e29cc0', wallEdge: '#a970c9',
+    bg: '#a6e1f0', speckL: '#c9eef8', speckD: '#88cfe4',
+    ink: '#1d2b5e', white: '#ffffff',
+    wall: '#f0a8c6', wallL: '#f9d2e3', wallD: '#d987b0', edge: '#2b3a78',
+    purple: '#8e52bf', purpleL: '#b98ad9', eshot: '#7a3fa3',
   };
 
   const SPR = {
     ship: [
-      '##.........',
-      '.###.......',
-      '.######....',
-      '###########',
-      '.######....',
-      '.###.......',
-      '##.........',
+      '##.......',
+      '.###.....',
+      '.#######.',
+      '#########',
+      '.#######.',
+      '.###.....',
+      '##.......',
     ],
     mine: [
       '#..#..#',
@@ -112,6 +131,19 @@
       '..####..',
       '...#####',
       '.....###',
+    ],
+    boss: [
+      '.......##########...',
+      '....######....######',
+      '..#####..######..###',
+      '.##..############...',
+      '####################',
+      '#..#..#..#..#..#..##',
+      '####################',
+      '.##..############...',
+      '..#####..######..###',
+      '....######....######',
+      '.......##########...',
     ],
     life: [
       '##...',
@@ -145,34 +177,55 @@
     eshot: () => tone(500, 0.06, 'square', 0.015, -200),
     boom: () => tone(220, 0.22, 'sawtooth', 0.04, -170),
     hit: () => tone(140, 0.5, 'square', 0.06, -100),
+    bossHit: () => tone(320, 0.04, 'square', 0.02, -80),
+    warn: () => [300, 0, 300, 0, 300].forEach((f, i) => f && tone(f, 0.15, 'square', 0.04, 0, i * 0.15)),
+    bigBoom: () => { tone(160, 0.8, 'sawtooth', 0.06, -130); tone(90, 0.9, 'square', 0.05, -50, 0.1); },
     bonus: () => [660, 880, 1320].forEach((f, i) => tone(f, 0.08, 'square', 0.035, 0, i * 0.07)),
     clear: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.12, 'square', 0.035, 0, i * 0.12)),
     over: () => [440, 349, 294, 220].forEach((f, i) => tone(f, 0.2, 'square', 0.045, 0, i * 0.2)),
   };
 
-  // ---------- Cave ----------
-  let cave = [], sAcc = 0, cC = PH / 2, cG = 84, cV = 0, gapTarget = 84;
+  // ---------- Cave: big swells and pinches, edges made of rounded lumps ----------
+  let cave = [], sAcc = 0;
+  const cs = {};
+  let gapMin = 64, gapMax = 92;
+  function newLump(l) { l.k = 0; l.L = 8 + Math.floor(Math.random() * 16); l.A = 2 + Math.random() * l.L * 0.45; }
+  function resetCaveState() {
+    Object.assign(cs, { c: H / 2, v: 0, gap: gapMax, gapT: gapMax, gapTimer: 40, top: {}, bot: {} });
+    newLump(cs.top); newLump(cs.bot);
+  }
   function genCol() {
-    cG += (gapTarget - cG) * 0.01;
-    cV += (Math.random() - 0.5) * 0.6;
-    cV *= 0.92;
-    cV = Math.max(-1.2, Math.min(1.2, cV));
-    cC += cV;
-    const half = cG / 2, minC = half + 3, maxC = PH - 3 - half;
-    if (cC < minC) { cC = minC; cV = Math.abs(cV); }
-    if (cC > maxC) { cC = maxC; cV = -Math.abs(cV); }
-    return {
-      t: Math.round(cC - half) + (Math.random() < 0.3 ? 1 : 0),
-      b: Math.round(cC + half) - (Math.random() < 0.3 ? 1 : 0),
+    if (--cs.gapTimer <= 0) {
+      cs.gapT = gapMin + Math.random() * (gapMax - gapMin);
+      cs.gapTimer = 30 + Math.random() * 60;
+    }
+    cs.gap += (cs.gapT - cs.gap) * 0.03;
+    cs.v += (Math.random() - 0.5) * 0.5;
+    cs.v *= 0.95;
+    cs.v = Math.max(-1.4, Math.min(1.4, cs.v));
+    cs.c += cs.v;
+    const half = cs.gap / 2, minC = half + 2, maxC = H - 2 - half;
+    if (cs.c < minC) { cs.c = minC; cs.v = Math.abs(cs.v); }
+    if (cs.c > maxC) { cs.c = maxC; cs.v = -Math.abs(cs.v); }
+
+    const lump = (l) => {
+      if (l.k >= l.L) newLump(l);
+      return l.A * Math.sin((Math.PI * l.k++) / l.L);
     };
+    let t = cs.c - half + lump(cs.top);
+    let b = cs.c + half - lump(cs.bot);
+    if (b - t < 34) { const m = (t + b) / 2; t = m - 17; b = m + 17; }
+    return { t: Math.round(t), b: Math.round(b), d1: Math.random(), d2: Math.random(), d3: Math.random() };
   }
   function resetCave() {
-    cC = PH / 2; cG = gapTarget = 84; cV = 0; sAcc = 0;
+    resetCaveState();
+    sAcc = 0;
     cave = [];
     for (let i = 0; i < W + 3; i++) cave.push(genCol());
   }
   function scrollCave(dt) {
     sAcc += spd * dt;
+    bgOff = (bgOff + spd * 0.4 * dt) % W;
     while (sAcc >= 1) { sAcc -= 1; cave.shift(); cave.push(genCol()); }
   }
   const colAt = (x) => cave[Math.max(0, Math.min(cave.length - 1, Math.floor(x + sAcc)))];
@@ -184,13 +237,20 @@
     return false;
   }
 
+  // Background speckle, scrolls slower than the walls
+  let bgOff = 0;
+  const specks = Array.from({ length: 180 }, () => ({ x: Math.random() * W, y: Math.random() * H, d: Math.random() < 0.5 }));
+  // Pastel blobs behind the menus
+  const blobs = Array.from({ length: 9 }, (_, i) => ({ x: (i * 37) % W, y: 20 + ((i * 53) % 100), r: 14 + (i * 7) % 18, p: i }));
+
   // ---------- Game state ----------
-  const MENU = ['New mission', 'Instructions', 'High scores'];
   const MISSION_TIME = 45;
-  let state = 'menu', sel = 0, stateT = 0, time = 0;
+  let state = 'menu', sel = 0, stateT = 0, time = 0, hasGame = false;
   let score = 0, lives = 3, mission = 1, missionT = MISSION_TIME, spawnT = 0, spd = 22, clearT = 0, newHigh = false;
-  let P = { x: 18, y: PH / 2 - 3, w: 11, h: 7, cool: 0, inv: 0, dbl: 0 };
-  let bullets = [], enemies = [], ebullets = [], bonuses = [], parts = [];
+  let P = { x: 18, y: H / 2 - 3, w: 9, h: 7, cool: 0, inv: 0, dbl: 0 };
+  let bullets = [], enemies = [], ebullets = [], bonuses = [], parts = [], boss = null, warnT = 0;
+
+  const menuItems = () => (hasGame ? ['Continue'] : []).concat(['New mission', 'Instructions', 'High scores']);
 
   const loadScores = () => { try { return JSON.parse(localStorage.getItem('mm-scores')) || []; } catch { return []; } };
   function saveScore(s, m) {
@@ -204,22 +264,24 @@
 
   function startGame() {
     score = 0; lives = 3; mission = 1; newHigh = false;
-    P = { x: 18, y: PH / 2 - 3, w: 11, h: 7, cool: 0, inv: 1.5, dbl: 0 };
-    bullets = []; enemies = []; ebullets = []; bonuses = []; parts = [];
-    resetCave();
+    P = { x: 18, y: H / 2 - 3, w: 9, h: 7, cool: 0, inv: 1.5, dbl: 0 };
+    bullets = []; enemies = []; ebullets = []; bonuses = []; parts = []; boss = null;
     startMission();
-    state = 'play';
+    resetCave();
+    hasGame = true;
+    state = 'play'; stateT = 0;
   }
   function startMission() {
     missionT = MISSION_TIME;
     spawnT = 1.5;
     spd = 22 + mission * 4;
-    gapTarget = Math.max(44, 84 - (mission - 1) * 7);
+    gapMin = Math.max(44, 64 - (mission - 1) * 5);
+    gapMax = gapMin + 28;
   }
 
-  function explode(x, y, n = 10) {
+  function explode(x, y, n = 10, sp = 45) {
     for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2, v = 15 + Math.random() * 45;
+      const a = Math.random() * Math.PI * 2, v = 15 + Math.random() * sp;
       parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.3 + Math.random() * 0.4 });
     }
   }
@@ -236,7 +298,7 @@
     SFX.hit();
     P.dbl = 0;
     if (lives <= 0) {
-      state = 'gameover'; stateT = 0;
+      state = 'gameover'; stateT = 0; hasGame = false;
       newHigh = saveScore(score, mission);
       setTimeout(SFX.over, 300);
       return;
@@ -258,6 +320,13 @@
     enemies.push({ type, x: W + 2, y, base: y, w, h, hp: type === 'gunner' ? 2 : 1, t: Math.random() * 6, fire: 1 + Math.random(), flash: 0 });
   }
 
+  function spawnBoss() {
+    const hp = 14 + mission * 6;
+    boss = { x: W + 4, y: H / 2 - 5, w: 20, h: 11, hp, max: hp, fire: 2, flash: 0, t: 0 };
+    warnT = 1.8;
+    SFX.warn();
+  }
+
   const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
   const playerBox = () => ({ x: P.x + 1, y: P.y + 1, w: P.w - 2, h: P.h - 2 });
 
@@ -270,6 +339,11 @@
   }
   function release(a) { held[a] = false; }
 
+  function openMenu() {
+    state = 'menu'; sel = 0;
+    for (const k in held) held[k] = false;
+  }
+
   function onAction(a) {
     if (a === 'mute') {
       muted = !muted;
@@ -277,32 +351,35 @@
       SFX.blip();
       return;
     }
+    if (a === 'full') { toggleFullscreen(); return; }
     switch (state) {
-      case 'menu':
-        if (a === 'up') { sel = (sel + MENU.length - 1) % MENU.length; SFX.blip(); }
-        if (a === 'down') { sel = (sel + 1) % MENU.length; SFX.blip(); }
+      case 'menu': {
+        const n = menuItems().length;
+        if (a === 'up') { sel = (sel + n - 1) % n; SFX.blip(); }
+        if (a === 'down') { sel = (sel + 1) % n; SFX.blip(); }
         if (a === 'fire') selectMenu();
+        if (a === 'pause' && hasGame) { state = 'play'; SFX.blip(); }
         break;
+      }
       case 'instructions':
       case 'scores':
         if (a === 'fire' || a === 'pause') { state = 'menu'; SFX.blip(); }
         break;
       case 'play':
-        if (a === 'pause') { state = 'paused'; SFX.blip(); }
-        break;
-      case 'paused':
-        if (a === 'pause' || a === 'fire') { state = 'play'; SFX.blip(); }
-        if (a === 'down') { state = 'menu'; SFX.blip(); }
+      case 'clear':
+        if (a === 'pause') { openMenu(); SFX.blip(); }
         break;
       case 'gameover':
-        if (a === 'fire' && stateT > 1) { state = 'menu'; SFX.blip(); }
+        if (a === 'fire' && stateT > 1) { openMenu(); SFX.blip(); }
         break;
     }
   }
   function selectMenu() {
     SFX.blip();
-    if (sel === 0) startGame();
-    else if (sel === 1) state = 'instructions';
+    const item = menuItems()[sel];
+    if (item === 'Continue') state = clearT > 0 ? 'clear' : 'play';
+    else if (item === 'New mission') startGame();
+    else if (item === 'Instructions') state = 'instructions';
     else state = 'scores';
   }
 
@@ -310,7 +387,7 @@
     ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
     ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
     Space: 'fire', Enter: 'fire', KeyJ: 'fire', KeyK: 'fire',
-    KeyP: 'pause', Escape: 'pause', KeyM: 'mute',
+    KeyP: 'pause', Escape: 'pause', KeyM: 'mute', KeyF: 'full',
   };
   addEventListener('keydown', (e) => {
     const a = KEYS[e.code];
@@ -321,7 +398,7 @@
   });
   addEventListener('keyup', (e) => { const a = KEYS[e.code]; if (a) release(a); });
   addEventListener('blur', () => { for (const k in held) held[k] = false; });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') state = 'paused'; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && (state === 'play' || state === 'clear')) openMenu(); });
 
   document.querySelectorAll('[data-a]').forEach((b) => {
     const a = b.dataset.a;
@@ -333,14 +410,34 @@
     b.addEventListener('contextmenu', (e) => e.preventDefault());
   });
 
+  // Fullscreen (hidden where the browser doesn't support it, e.g. iPhone Safari)
+  const fsBtn = document.getElementById('fs');
+  const fsEl = document.documentElement;
+  const canFs = !!(fsEl.requestFullscreen || fsEl.webkitRequestFullscreen);
+  if (!canFs) fsBtn.style.display = 'none';
+  function toggleFullscreen() {
+    if (!canFs) return;
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      return;
+    }
+    const r = (fsEl.requestFullscreen || fsEl.webkitRequestFullscreen).call(fsEl);
+    if (r && r.then) {
+      r.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}))
+       .catch(() => {});
+    }
+  }
+  fsBtn.addEventListener('click', toggleFullscreen);
+
   cv.addEventListener('pointerdown', (e) => {
     if (AC && AC.state === 'suspended') AC.resume();
     const r = cv.getBoundingClientRect();
     const y = ((e.clientY - r.top) / r.height) * H;
     if (state === 'menu') {
-      const i = Math.floor((y - 47) / 13);
-      if (i >= 0 && i < MENU.length) { sel = i; selectMenu(); }
-    } else if (state !== 'play') {
+      if (y >= H - 14) { selectMenu(); return; }
+      const i = Math.floor((y - 20) / 20);
+      if (i >= 0 && i < menuItems().length) { sel = i; selectMenu(); }
+    } else if (state !== 'play' && state !== 'clear') {
       onAction('fire');
     }
   });
@@ -348,9 +445,7 @@
   // ---------- Update ----------
   function update(dt) {
     time += dt; stateT += dt;
-
-    if (state === 'paused' || state === 'instructions' || state === 'scores') return;
-    if (state === 'menu') { spd = 22; scrollCave(dt); return; }
+    if (state !== 'play' && state !== 'clear' && state !== 'gameover') return;
 
     scrollCave(dt);
 
@@ -360,8 +455,8 @@
       if (held.down) P.y += v * dt;
       if (held.left) P.x -= v * dt;
       if (held.right) P.x += v * dt;
-      P.x = Math.max(2, Math.min(W - 45, P.x));
-      P.y = Math.max(0, Math.min(PH - P.h, P.y));
+      P.x = Math.max(2, Math.min(W - 50, P.x));
+      P.y = Math.max(0, Math.min(H - P.h, P.y));
       P.inv = Math.max(0, P.inv - dt);
       P.dbl = Math.max(0, P.dbl - dt);
       P.cool -= dt;
@@ -379,24 +474,60 @@
     if (state === 'play') {
       if (hitsWall(P.x + 1, P.y + 1, P.w - 2, P.h - 2)) loseLife();
 
-      missionT -= dt;
-      spawnT -= dt;
-      if (spawnT <= 0) {
-        spawn();
-        spawnT = Math.max(0.45, 1.6 - mission * 0.15) * (0.6 + Math.random() * 0.8);
-      }
-      if (missionT <= 0) {
-        state = 'clear'; clearT = 3;
-        score += mission * 200;
-        enemies.forEach((e) => explode(e.x + e.w / 2, e.y + e.h / 2, 6));
-        enemies = []; ebullets = [];
-        SFX.clear();
+      if (!boss) {
+        missionT -= dt;
+        spawnT -= dt;
+        if (spawnT <= 0) {
+          spawn();
+          spawnT = Math.max(0.45, 1.6 - mission * 0.15) * (0.6 + Math.random() * 0.8);
+        }
+        if (missionT <= 0) spawnBoss();
       }
     }
 
     if (state === 'clear') {
       clearT -= dt;
-      if (clearT <= 0) { mission++; startMission(); P.inv = 1; state = 'play'; }
+      if (clearT <= 0) { clearT = 0; mission++; startMission(); P.inv = 1; state = 'play'; stateT = 0; }
+    }
+
+    warnT = Math.max(0, warnT - dt);
+
+    // Boss
+    if (boss) {
+      boss.t += dt;
+      boss.flash = Math.max(0, boss.flash - dt);
+      const targetX = W - 30;
+      if (boss.x > targetX) boss.x -= 20 * dt;
+      const c = colAt(boss.x + boss.w / 2);
+      const mid = (c.t + c.b) / 2 - boss.h / 2;
+      const room = Math.max(0, (c.b - c.t - boss.h) / 2 - 3);
+      boss.y += (mid + Math.sin(boss.t * 1.3) * room - boss.y) * Math.min(1, dt * 3);
+      boss.fire -= dt;
+      if (boss.fire <= 0 && boss.x <= targetX + 2 && state === 'play') {
+        boss.fire = Math.max(0.8, 1.6 - mission * 0.1);
+        const by = boss.y + 5;
+        for (const vy of [-28, 0, 28]) ebullets.push({ x: boss.x, y: by, w: 2, h: 2, vx: -70, vy });
+        SFX.eshot();
+      }
+      for (const b of bullets) {
+        if (!b.dead && overlap(b, boss)) {
+          b.dead = true;
+          boss.hp--; boss.flash = 0.06;
+          SFX.bossHit();
+          if (boss.hp <= 0) {
+            explode(boss.x + 10, boss.y + 5, 40, 70);
+            SFX.bigBoom();
+            score += mission * 500;
+            boss = null;
+            enemies.forEach((e) => explode(e.x + e.w / 2, e.y + e.h / 2, 6));
+            enemies = []; ebullets = [];
+            state = 'clear'; clearT = 3.5;
+            setTimeout(SFX.clear, 700);
+            break;
+          }
+        }
+      }
+      if (boss && state === 'play' && P.inv <= 0 && overlap(playerBox(), boss)) loseLife();
     }
 
     // Player bullets
@@ -458,7 +589,7 @@
 
     for (const b of ebullets) {
       b.x += b.vx * dt; b.y += b.vy * dt;
-      if (b.x < -4 || b.x > W + 4 || b.y < -4 || b.y > PH || hitsWall(b.x, b.y, b.w, b.h)) b.dead = true;
+      if (b.x < -4 || b.x > W + 4 || b.y < -4 || b.y > H || hitsWall(b.x, b.y, b.w, b.h)) b.dead = true;
       else if (state === 'play' && P.inv <= 0 && overlap(playerBox(), b)) { b.dead = true; loseLife(); }
     }
 
@@ -492,45 +623,55 @@
       for (let i = 0; i < rows[j].length; i++)
         if (rows[j][i] === '#') ctx.fillRect(x + i, y + j, 1, 1);
   }
-  function text(s, x, y, size = 7, align = 'left', c = C.ink) {
-    ctx.fillStyle = c;
+  function text(s, x, y, size = 7, align = 'left', c = C.ink, outline = null) {
     ctx.font = `bold ${size}px "Courier New", monospace`;
     ctx.textAlign = align;
     ctx.textBaseline = 'alphabetic';
+    if (outline) {
+      ctx.strokeStyle = outline; ctx.lineWidth = 1.6; ctx.lineJoin = 'round';
+      ctx.strokeText(s, x, y);
+    }
+    ctx.fillStyle = c;
     ctx.fillText(s, x, y);
   }
+  const hudText = (s, x, y, size = 7, align = 'left') => text(s, x, y, size, align, C.white, C.ink);
   function panel(x, y, w, h) {
-    rect(x, y, w, h, C.ink);
-    rect(x + 1, y + 1, w - 2, h - 2, C.bg);
+    ctx.fillStyle = 'rgba(255,255,255,0.78)';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 0.75;
+    ctx.strokeRect(x + 0.4, y + 0.4, w - 0.8, h - 0.8);
+  }
+
+  function drawBackground() {
+    rect(0, 0, W, H, C.bg);
+    for (const s of specks) {
+      let x = s.x - bgOff;
+      if (x < 0) x += W;
+      rect(x, s.y, 1, 1, s.d ? C.speckD : C.speckL);
+    }
   }
 
   function drawCave() {
     for (let i = 0; i < cave.length; i++) {
       const c = cave[i], x = i - sAcc;
+      // top wall
       rect(x, 0, 1.05, c.t, C.wall);
-      rect(x, c.t - 7, 1.05, 3, C.wallMid);
-      rect(x, c.t - 2, 1.05, 2, C.wallEdge);
-      rect(x, c.b, 1.05, PH - c.b, C.wall);
-      rect(x, c.b + 4, 1.05, 3, C.wallMid);
-      rect(x, c.b, 1.05, 2, C.wallEdge);
+      rect(x, c.t - 4, 1.05, 1.5, C.wallL);
+      rect(x, c.t - 1.5, 1.05, 1.5, C.edge);
+      if (c.d1 < 0.3 && c.t > 10) rect(x, 2 + c.d2 * (c.t - 10), 1, 1, C.wallL);
+      if (c.d1 > 0.8 && c.t > 10) rect(x, 2 + c.d3 * (c.t - 10), 1, 1, C.wallD);
+      // bottom wall
+      rect(x, c.b, 1.05, H - c.b, C.wall);
+      rect(x, c.b + 2.5, 1.05, 1.5, C.wallL);
+      rect(x, c.b, 1.05, 1.5, C.edge);
+      const bh = H - c.b;
+      if (c.d2 < 0.3 && bh > 10) rect(x, c.b + 6 + c.d3 * (bh - 8), 1, 1, C.wallL);
+      if (c.d2 > 0.8 && bh > 10) rect(x, c.b + 6 + c.d1 * (bh - 8), 1, 1, C.wallD);
     }
   }
 
-  function drawHud() {
-    rect(0, PH, W, H - PH, C.hud);
-    rect(0, PH, W, 0.5, C.ink);
-    text(String(score).padStart(6, '0'), 3, H - 2.5, 7);
-    text('M' + mission, 58, H - 2.5, 7);
-    const prog = state === 'clear' ? 1 : Math.min(1, 1 - missionT / MISSION_TIME);
-    rect(72, PH + 3, 34, 5, C.ink);
-    rect(73, PH + 4, 32, 3, C.hud);
-    rect(73, PH + 4, 32 * prog, 3, C.ink);
-    if (P.dbl > 0) text('P', 112, H - 2.5, 7);
-    for (let i = 0; i < lives; i++) sprite(SPR.life, W - 8 - i * 7, PH + 3.5);
-  }
-
   function drawWorld() {
-    rect(0, 0, W, H, C.bg);
+    drawBackground();
     drawCave();
 
     for (const g of bonuses) {
@@ -538,85 +679,116 @@
       text(g.kind, g.x + 3.5, g.y + 5.8, 6, 'center');
     }
     for (const e of enemies) if (!(e.flash > 0)) sprite(SPR[e.type], e.x, e.y);
+    if (boss && !(boss.flash > 0)) sprite(SPR.boss, boss.x, boss.y);
     for (const b of bullets) rect(b.x, b.y, b.w, b.h, C.ink);
-    for (const b of ebullets) rect(b.x, b.y, b.w, b.h, C.wallEdge);
+    for (const b of ebullets) rect(b.x, b.y, b.w, b.h, C.eshot);
     for (const p of parts) rect(p.x, p.y, 1, 1, C.ink);
 
-    if (state === 'play' || state === 'clear' || state === 'paused') {
+    if (state === 'play' || state === 'clear') {
       if (!(P.inv > 0 && Math.floor(P.inv * 10) % 2)) sprite(SPR.ship, P.x, P.y);
+    }
+
+    // HUD floats over the playfield, like the original
+    hudText(String(score).padStart(5, '0'), 3, H - 3);
+    if (P.dbl > 0) hudText('P', 32, H - 3);
+    for (let i = 0; i < lives; i++) sprite(SPR.life, W - 8 - i * 7, H - 7, C.ink);
+
+    if (boss) {
+      rect(40, 3, 80, 4, C.ink);
+      rect(41, 4, 78, 2, C.white);
+      rect(41, 4, 78 * (boss.hp / boss.max), 2, C.purple);
     }
   }
 
-  function draw() {
-    drawWorld();
+  function drawMenuBackground() {
+    rect(0, 0, W, H, C.bg);
+    for (const s of specks) rect(s.x, s.y, 1, 1, s.d ? C.speckD : C.speckL);
+    for (const b of blobs) {
+      const x = b.x + Math.sin(time * 0.4 + b.p) * 4, y = b.y + Math.cos(time * 0.3 + b.p) * 3;
+      ctx.fillStyle = C.wall; ctx.beginPath(); ctx.arc(x, y, b.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = C.wallL; ctx.beginPath(); ctx.arc(x - b.r * 0.3, y - b.r * 0.3, b.r * 0.45, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  function softKey(label) {
+    rect(0, H - 14, W, 14, C.purple);
+    rect(0, H - 14, W, 0.75, C.purpleL);
+    text(label, W / 2, H - 4, 8, 'center', C.white);
+  }
+  function titleBar(label) {
+    rect(0, 0, W, 16, 'rgba(255,255,255,0.8)');
+    rect(0, 16, W, 0.75, C.ink);
+    text(label, W / 2, 11, 8, 'center');
+  }
 
+  function draw() {
     if (state === 'menu') {
-      panel(14, 12, 132, 18);
-      text('MILLENNIUM MISSION', 80, 24, 9, 'center');
-      panel(30, 40, 100, 46);
-      MENU.forEach((m, i) => {
-        const y = 47 + i * 13;
-        if (i === sel) { rect(32, y, 96, 11, C.ink); text(m, 80, y + 8, 7, 'center', C.bg); }
-        else text(m, 80, y + 8, 7, 'center');
+      drawMenuBackground();
+      titleBar('Millennium Mission');
+      menuItems().forEach((m, i) => {
+        const y = 20 + i * 20;
+        if (i === sel) {
+          rect(0, y, W, 18, C.purple);
+          rect(0, y, W, 0.75, C.purpleL);
+          text(m, 8, y + 12.5, 9, 'left', C.white);
+        } else {
+          rect(0, y, W, 18, 'rgba(255,255,255,0.55)');
+          text(m, 8, y + 12.5, 9, 'left', C.ink);
+        }
       });
-      rect(0, PH, W, H - PH, C.hud);
-      rect(0, PH, W, 0.5, C.ink);
-      text('▲▼ select   FIRE: ok', 80, H - 2.5, 6, 'center');
+      softKey('Select');
       return;
     }
 
     if (state === 'instructions') {
-      panel(6, 6, 148, 116);
-      const lines = [
-        ['INSTRUCTIONS', 8],
-        ['Fly through the cave and', 6],
-        ['shoot everything you see.', 6],
-        ["Don't touch the walls!", 6],
-        ['', 6],
-        ['Move: arrows / WASD', 6],
-        ['Fire: Space   Pause: P', 6],
-        ['Sound on/off: M', 6],
-        ['', 6],
-        ['Bonuses:', 6],
-        ['P double shot  $ +100', 6],
-        ['L extra life', 6],
-      ];
-      lines.forEach(([s, size], i) => text(s, 80, 17 + i * 8.6, size, 'center'));
+      drawMenuBackground();
+      titleBar('Instructions');
+      panel(4, 20, W - 8, 90);
+      [
+        'Fly through the cave and',
+        'shoot everything you see.',
+        "Don't touch the walls!",
+        'Beat the boss to finish',
+        'each mission.',
+        'Move: arrows   Fire: Space',
+        'Menu: P        Sound: M',
+        'P double  $ +100  L life',
+      ].forEach((s, i) => text(s, W / 2, 31 + i * 10.5, 6, 'center'));
+      softKey('Back');
       return;
     }
 
     if (state === 'scores') {
-      panel(20, 10, 120, 100);
-      text('HIGH SCORES', 80, 23, 8, 'center');
+      drawMenuBackground();
+      titleBar('High scores');
+      panel(16, 22, W - 32, 86);
       const list = loadScores();
-      if (!list.length) text('No scores yet', 80, 60, 7, 'center');
+      if (!list.length) text('No scores yet', W / 2, 66, 7, 'center');
       list.forEach((r, i) => {
-        text(`${i + 1}.`, 34, 40 + i * 12, 7);
-        text(String(r.s).padStart(6, '0'), 50, 40 + i * 12, 7);
-        text('M' + r.m, 124, 40 + i * 12, 7, 'right');
+        const y = 38 + i * 14;
+        text(`${i + 1}.`, 26, y, 8);
+        text(String(r.s).padStart(5, '0'), 42, y, 8);
+        text('M' + r.m, W - 26, y, 8, 'right');
       });
+      softKey('Back');
       return;
     }
 
-    drawHud();
+    drawWorld();
 
-    if (state === 'paused') {
-      panel(38, 40, 84, 34);
-      text('PAUSED', 80, 52, 8, 'center');
-      text('FIRE: resume', 80, 61, 6, 'center');
-      text('▼: quit to menu', 80, 69, 6, 'center');
-    } else if (state === 'clear') {
-      panel(24, 38, 112, 32);
-      text(`MISSION ${mission} COMPLETE`, 80, 51, 7, 'center');
-      text(`Bonus +${mission * 200}`, 80, 62, 7, 'center');
+    if (state === 'clear') {
+      panel(20, 40, 120, 32);
+      text(`MISSION ${mission} COMPLETE`, W / 2, 53, 7, 'center');
+      text(`Boss bonus +${mission * 500}`, W / 2, 64, 7, 'center');
     } else if (state === 'gameover') {
-      panel(28, 30, 104, 52);
-      text('GAME OVER', 80, 44, 9, 'center');
-      text('Score ' + String(score).padStart(6, '0'), 80, 56, 7, 'center');
-      if (newHigh) text('NEW HIGH SCORE!', 80, 66, 7, 'center');
-      if (stateT > 1) text('FIRE: continue', 80, 76, 6, 'center');
-    } else if (state === 'play' && missionT > MISSION_TIME - 2) {
-      text(`MISSION ${mission}`, 80, 50, 9, 'center');
+      panel(28, 34, 104, 52);
+      text('GAME OVER', W / 2, 48, 9, 'center');
+      text('Score ' + String(score).padStart(5, '0'), W / 2, 60, 7, 'center');
+      if (newHigh) text('NEW HIGH SCORE!', W / 2, 70, 7, 'center');
+      if (stateT > 1) text('FIRE: continue', W / 2, 80, 6, 'center');
+    } else if (warnT > 0) {
+      if (Math.floor(warnT * 6) % 2) hudText('WARNING!', W / 2, 50, 10, 'center');
+    } else if (state === 'play' && stateT < 2) {
+      hudText(`MISSION ${mission}`, W / 2, 50, 10, 'center');
     }
   }
 
