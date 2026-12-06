@@ -61,8 +61,8 @@
   body.immersive canvas { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
   body.immersive .pad { position: fixed; inset: 0; margin: 0; pointer-events: none; }
   body.immersive .pad > * { position: absolute; pointer-events: auto; }
-  body.immersive #moveStick { left: max(18px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); }
-  body.immersive #aimStick { right: max(18px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); }
+  body.immersive #moveStick { left: calc(max(18px, env(safe-area-inset-left)) + 6vw); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 6vh); }
+  body.immersive #aimStick { right: calc(max(18px, env(safe-area-inset-right)) + 6vw); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 6vh); }
   body.immersive .row.top { top: 6px; right: max(10px, env(safe-area-inset-right)); }
   body.immersive .stick {
     background: rgba(29, 43, 94, 0.12);
@@ -809,8 +809,8 @@
 
     if (boss) {
       rect(40, 3, 80, 4, C.ink);
-      rect(41, 4, 78, 2, C.white);
-      rect(41, 4, 78 * (boss.hp / boss.max), 2, C.purple);
+      rect(W / 2 - 39, 4, 78, 2, C.white);
+      rect(W / 2 - 39, 4, 78 * (boss.hp / boss.max), 2, C.purple);
     }
   }
 
@@ -875,14 +875,15 @@
     if (state === 'scores') {
       drawMenuBackground();
       titleBar('High scores');
-      panel(16, 22, W - 32, 86);
+      const o = W / 2 - 80;
+      panel(o + 16, 22, 128, 86);
       const list = loadScores();
       if (!list.length) text('No scores yet', W / 2, 66, 7, 'center');
       list.forEach((r, i) => {
         const y = 38 + i * 14;
-        text(`${i + 1}.`, 26, y, 8);
-        text(String(r.s).padStart(5, '0'), 42, y, 8);
-        text('M' + r.m, W - 26, y, 8, 'right');
+        text(`${i + 1}.`, o + 26, y, 8);
+        text(String(r.s).padStart(5, '0'), o + 42, y, 8);
+        text('M' + r.m, o + 134, y, 8, 'right');
       });
       softKey('Back');
       return;
@@ -891,11 +892,11 @@
     drawWorld();
 
     if (state === 'clear') {
-      panel(20, 40, 120, 32);
+      panel(W / 2 - 60, 40, 120, 32);
       text(`MISSION ${mission} COMPLETE`, W / 2, 53, 7, 'center');
       text(`Boss bonus +${mission * 500}`, W / 2, 64, 7, 'center');
     } else if (state === 'gameover') {
-      panel(28, 34, 104, 52);
+      panel(W / 2 - 52, 34, 104, 52);
       text('GAME OVER', W / 2, 48, 9, 'center');
       text('Score ' + String(score).padStart(5, '0'), W / 2, 60, 7, 'center');
       if (newHigh) text('NEW HIGH SCORE!', W / 2, 70, 7, 'center');
