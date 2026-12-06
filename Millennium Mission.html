@@ -26,7 +26,17 @@
   .screen { background: #0d1117; border-radius: 10px; padding: 8px; box-shadow: inset 0 2px 8px rgba(0,0,0,.8); }
   canvas { display: block; width: 100%; aspect-ratio: 160 / 128; border-radius: 4px; background: #a6e1f0; touch-action: none; }
   .pad { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; gap: 10px; touch-action: none; }
-  .dpad { display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(3, 52px); gap: 4px; }
+  .stick {
+    position: relative; width: 124px; height: 124px; border-radius: 50%; flex: none; touch-action: none;
+    background: radial-gradient(circle, #3d4250 0%, #262a33 70%);
+    box-shadow: inset 0 3px 10px rgba(0,0,0,.6), 0 1px 0 rgba(255,255,255,.12);
+  }
+  .knob {
+    position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%;
+    background: linear-gradient(#e9ecf2, #b9bfcb); box-shadow: 0 3px 0 #7d8493; pointer-events: none;
+    display: grid; place-items: center; font-weight: 700; font-size: .7rem; color: #2b303b;
+  }
+  .aim .knob { background: linear-gradient(#ff9ec4, #d0679a); box-shadow: 0 3px 0 #9c4a73; color: #fff; }
   .btn {
     border: none; border-radius: 14px; cursor: pointer; touch-action: none;
     background: linear-gradient(#e9ecf2, #b9bfcb); color: #2b303b;
@@ -35,8 +45,6 @@
   .btn.on { transform: translateY(2px); box-shadow: 0 1px 0 #7d8493; }
   .side { display: flex; flex-direction: column; align-items: center; gap: 10px; }
   .row { display: flex; gap: 6px; }
-  .fire { width: 90px; height: 90px; border-radius: 50%; background: linear-gradient(#ff9ec4, #d0679a); color: #fff; font-size: 1rem; }
-  .rot { font-size: 1.3rem; }
   .small { min-width: 44px; height: 34px; padding: 0 8px; font-size: .7rem; border-radius: 10px; }
   .help { margin-top: 14px; font-size: .8rem; color: #8d95a6; text-align: center; line-height: 1.6; }
   .help a { color: #e39ac0; }
@@ -51,7 +59,7 @@
       display: flex; align-items: center; justify-content: center; gap: 16px;
     }
     .pad { display: contents; }
-    .dpad { order: 1; }
+    #moveStick { order: 1; }
     .screen { order: 2; height: calc(100vh - 16px); padding: 4px; }
     canvas { height: 100%; width: auto; }
     .side { order: 3; }
@@ -63,18 +71,14 @@
     <div class="brand">MILLENNIUM&nbsp;MISSION</div>
     <div class="screen"><canvas id="c"></canvas></div>
     <div class="pad">
-      <div class="dpad">
-        <span></span><button class="btn" data-a="up">▲</button><button class="btn rot" data-a="rotl" aria-label="Tilt up">⟲</button>
-        <button class="btn" data-a="left">◀</button><span></span><button class="btn" data-a="right">▶</button>
-        <span></span><button class="btn" data-a="down">▼</button><button class="btn rot" data-a="rotr" aria-label="Tilt down">⟳</button>
-      </div>
+      <div class="stick" id="moveStick" aria-label="Move"><div class="knob">MOVE</div></div>
       <div class="side">
         <div class="row">
           <button class="btn small" data-a="pause">MENU</button>
           <button class="btn small" data-a="mute">SOUND</button>
           <button class="btn small" id="fs" aria-label="Fullscreen">⛶</button>
         </div>
-        <button class="btn fire" data-a="fire">FIRE</button>
+        <div class="stick aim" id="aimStick" aria-label="Aim and fire"><div class="knob">FIRE</div></div>
       </div>
     </div>
   </div>
@@ -462,6 +466,35 @@
     }
   });
 
+  // Twin sticks: left moves (analog), right aims the ship and fires while pushed
+  const sticks = { move: { x: 0, y: 0 }, aim: { x: 0, y: 0 } };
+  function bindStick(el, st) {
+    const knob = el.firstElementChild, R = 44;
+    let id = null;
+    const set = (e) => {
+      const r = el.getBoundingClientRect();
+      let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      const d = Math.hypot(dx, dy);
+      if (d > R) { dx *= R / d; dy *= R / d; }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      st.x = dx / R; st.y = dy / R;
+    };
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (AC && AC.state === 'suspended') AC.resume();
+      id = e.pointerId; el.setPointerCapture(id); set(e);
+    });
+    el.addEventListener('pointermove', (e) => { if (e.pointerId === id) set(e); });
+    const end = (e) => {
+      if (e.pointerId !== id) return;
+      id = null; st.x = st.y = 0; knob.style.transform = '';
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  }
+  bindStick(document.getElementById('moveStick'), sticks.move);
+  bindStick(document.getElementById('aimStick'), sticks.aim);
+
   // ---------- Update ----------
   function update(dt) {
     time += dt; stateT += dt;
@@ -471,10 +504,10 @@
 
     if (state === 'play' || state === 'clear') {
       const v = 70;
-      if (held.up) P.y -= v * dt;
-      if (held.down) P.y += v * dt;
-      if (held.left) P.x -= v * dt;
-      if (held.right) P.x += v * dt;
+      let mx = (held.right ? 1 : 0) - (held.left ? 1 : 0), my = (held.down ? 1 : 0) - (held.up ? 1 : 0);
+      if (Math.hypot(sticks.move.x, sticks.move.y) > 0.15) { mx += sticks.move.x; my += sticks.move.y; }
+      P.x += Math.max(-1, Math.min(1, mx)) * v * dt;
+      P.y += Math.max(-1, Math.min(1, my)) * v * dt;
       P.x = Math.max(2, Math.min(W - 50, P.x));
       P.y = Math.max(0, Math.min(H - P.h, P.y));
       P.inv = Math.max(0, P.inv - dt);
@@ -490,8 +523,14 @@
       }
       const turn = (held.rotr ? 1 : 0) - (held.rotl ? 1 : 0);
       P.ang = (P.ang + turn * ROT_SPEED * dt) % (Math.PI * 2);
+      const aiming = Math.hypot(sticks.aim.x, sticks.aim.y) > 0.35;
+      if (aiming) {
+        let da = Math.atan2(sticks.aim.y, sticks.aim.x) - P.ang;
+        da = Math.atan2(Math.sin(da), Math.cos(da));
+        P.ang += Math.sign(da) * Math.min(Math.abs(da), 18 * dt);
+      }
       P.cool -= dt;
-      if (held.fire && P.cool <= 0) {
+      if ((held.fire || aiming) && P.cool <= 0) {
         P.cool = 0.18;
         const cs = Math.cos(P.ang), sn = Math.sin(P.ang);
         const cx = P.x + 4.5 + cs * 5, cy = P.y + 3.5 + sn * 5;
@@ -796,7 +835,7 @@
         'shoot everything you see.',
         "Don't touch the walls!",
         'Rotate ship: Q / E',
-        'or the turn buttons.',
+        'Touch: twin sticks',
         'Move: arrows   Fire: Space',
         'Menu: P        Sound: M',
         'P double shot   S shield 7s',
