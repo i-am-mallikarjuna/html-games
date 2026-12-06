@@ -301,6 +301,13 @@
     return (c.t + c.b) / 2 - P.h / 2;
   }
 
+  function dropBonus(e) {
+    if (!e.carry) return;
+    const r = Math.random();
+    const kind = r < 0.35 ? 'P' : r < 0.65 ? '$' : r < 0.87 ? 'S' : 'L';
+    bonuses.push({ x: e.x, y: e.y, w: 7, h: 7, kind });
+  }
+
   function loseLife() {
     if (P.inv > 0 || state !== 'play') return;
     if (P.shield > 0) return;
@@ -328,7 +335,7 @@
     const lo = c.t + 2, hi = c.b - h - 2;
     if (hi <= lo) return;
     const y = lo + Math.random() * (hi - lo);
-    enemies.push({ type, x: W + 2, y, base: y, w, h, hp: type === 'gunner' ? 2 : 1, t: Math.random() * 6, fire: 1 + Math.random(), flash: 0 });
+    enemies.push({ type, x: W + 2, y, base: y, w, h, hp: type === 'gunner' ? 2 : 1, t: Math.random() * 6, fire: 1 + Math.random(), flash: 0, carry: Math.random() < 0.15 });
   }
 
   function spawnBoss() {
@@ -594,18 +601,14 @@
             score += POINTS[e.type] * mission;
             explode(e.x + e.w / 2, e.y + e.h / 2);
             SFX.boom();
-            if (Math.random() < 0.15) {
-              const r = Math.random();
-              const kind = r < 0.35 ? 'P' : r < 0.65 ? '$' : r < 0.87 ? 'S' : 'L';
-              bonuses.push({ x: e.x, y: e.y, w: 7, h: 7, kind });
-            }
+            dropBonus(e);
           }
         }
       }
       if (!e.dead && state === 'play' && (P.inv <= 0 || P.shield > 0) && overlap(playerBox(), e)) {
         e.dead = true;
         explode(e.x + e.w / 2, e.y + e.h / 2);
-        if (P.shield > 0) { score += POINTS[e.type] || 0; SFX.boom(); }
+        if (P.shield > 0) { score += POINTS[e.type] || 0; SFX.boom(); dropBonus(e); }
         loseLife();
       }
     }
@@ -703,7 +706,7 @@
       if (g.kind === 'L') sprite(SPR.heart, g.x + 1, g.y + 1, C.heart);
       else text(g.kind, g.x + 3.5, g.y + 5.8, 6, 'center');
     }
-    for (const e of enemies) if (!(e.flash > 0)) sprite(SPR[e.type], e.x, e.y);
+    for (const e of enemies) if (!(e.flash > 0)) sprite(SPR[e.type], e.x, e.y, e.carry ? C.purple : C.ink);
     if (boss && !(boss.flash > 0)) sprite(SPR.boss, boss.x, boss.y);
     for (const b of bullets) rect(b.x, b.y, b.w, b.h, C.ink);
     for (const b of ebullets) rect(b.x, b.y, b.w, b.h, C.eshot);
