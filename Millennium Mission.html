@@ -36,6 +36,7 @@
   .side { display: flex; flex-direction: column; align-items: center; gap: 10px; }
   .row { display: flex; gap: 6px; }
   .fire { width: 90px; height: 90px; border-radius: 50%; background: linear-gradient(#ff9ec4, #d0679a); color: #fff; font-size: 1rem; }
+  .rot { width: 52px; height: 40px; font-size: 1.3rem; }
   .small { min-width: 44px; height: 34px; padding: 0 8px; font-size: .7rem; border-radius: 10px; }
   .help { margin-top: 14px; font-size: .8rem; color: #8d95a6; text-align: center; line-height: 1.6; }
   .help a { color: #e39ac0; }
@@ -74,11 +75,15 @@
           <button class="btn small" id="fs" aria-label="Fullscreen">⛶</button>
         </div>
         <button class="btn fire" data-a="fire">FIRE</button>
+        <div class="row">
+          <button class="btn rot" data-a="rotl" aria-label="Rotate left">⟲</button>
+          <button class="btn rot" data-a="rotr" aria-label="Rotate right">⟳</button>
+        </div>
       </div>
     </div>
   </div>
   <p class="help">
-    Arrows / WASD to move · Space to fire (hold to lock aim) · P for menu · M for sound · F for fullscreen<br />
+    Arrows / WASD to move · Space to fire · Q / E to rotate · P for menu · M for sound · F for fullscreen<br />
     A fan-made tribute to the Nokia 2600 game · <a href="./">More games</a>
   </p>
 
@@ -255,9 +260,9 @@
   // ---------- Game state ----------
   const MISSION_TIME = 45;
   let state = 'menu', sel = 0, stateT = 0, time = 0, hasGame = false;
-  const SHIELD_TIME = 7;
+  const SHIELD_TIME = 7, ROT_SPEED = 3.5;
   let score = 0, lives = 3, mission = 1, missionT = MISSION_TIME, spawnT = 0, spd = 22, clearT = 0, newHigh = false;
-  let P = { x: 18, y: H / 2 - 3, w: 9, h: 7, cool: 0, inv: 0, dbl: 0, shield: 0, ang: 0, aim: 0 };
+  let P = { x: 18, y: H / 2 - 3, w: 9, h: 7, cool: 0, inv: 0, dbl: 0, shield: 0, ang: 0 };
   let bullets = [], enemies = [], ebullets = [], bonuses = [], parts = [], boss = null, warnT = 0;
 
   const menuItems = () => (hasGame ? ['Continue'] : []).concat(['New mission', 'Instructions', 'High scores']);
@@ -274,7 +279,7 @@
 
   function startGame() {
     score = 0; lives = 3; mission = 1; newHigh = false;
-    P = { x: 18, y: H / 2 - 3, w: 9, h: 7, cool: 0, inv: 1.5, dbl: 0, shield: 0, ang: 0, aim: 0 };
+    P = { x: 18, y: H / 2 - 3, w: 9, h: 7, cool: 0, inv: 1.5, dbl: 0, shield: 0, ang: 0 };
     bullets = []; enemies = []; ebullets = []; bonuses = []; parts = []; boss = null;
     startMission();
     resetCave();
@@ -405,6 +410,7 @@
     ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
     ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
     Space: 'fire', Enter: 'fire', KeyJ: 'fire', KeyK: 'fire',
+    KeyQ: 'rotl', KeyE: 'rotr', KeyZ: 'rotl', KeyX: 'rotr',
     KeyP: 'pause', Escape: 'pause', KeyM: 'mute', KeyF: 'full',
   };
   addEventListener('keydown', (e) => {
@@ -486,12 +492,8 @@
           if (hitsWall(P.x + 1, P.y + 1, P.w - 2, P.h - 2)) P.y = safeY();
         }
       }
-      // Ship turns toward the direction it moves; holding fire locks the aim
-      const ax = (held.right ? 1 : 0) - (held.left ? 1 : 0), ay = (held.down ? 1 : 0) - (held.up ? 1 : 0);
-      if (!held.fire && (ax || ay)) P.aim = Math.atan2(ay, ax);
-      let da = P.aim - P.ang;
-      da = Math.atan2(Math.sin(da), Math.cos(da));
-      P.ang += Math.sign(da) * Math.min(Math.abs(da), 14 * dt);
+      const turn = (held.rotr ? 1 : 0) - (held.rotl ? 1 : 0);
+      P.ang = (P.ang + turn * ROT_SPEED * dt) % (Math.PI * 2);
       P.cool -= dt;
       if (held.fire && P.cool <= 0) {
         P.cool = 0.18;
@@ -797,8 +799,8 @@
         'Fly through the cave and',
         'shoot everything you see.',
         "Don't touch the walls!",
-        'Ship turns as it moves.',
-        'Hold fire to lock aim.',
+        'Rotate ship: Q / E',
+        'or the turn buttons.',
         'Move: arrows   Fire: Space',
         'Menu: P        Sound: M',
         'P double shot   S shield 7s',
