@@ -70,6 +70,15 @@
   }
   body.immersive .knob { opacity: 0.6; }
   body.immersive .small { opacity: 0.6; }
+  .rotate-hint { display: none; }
+  body.rotate .rotate-hint {
+    display: flex; position: fixed; inset: 0; z-index: 10; flex-direction: column; gap: 12px;
+    align-items: center; justify-content: center; background: rgba(20, 22, 28, 0.92);
+    color: #fff; font-size: 1.1rem; text-align: center;
+  }
+  body.rotate .rotate-hint b { font-size: 3rem; display: inline-block; animation: tilt 1.6s ease-in-out infinite; }
+  body.rotate .rotate-hint small { font-size: .8rem; color: #8d95a6; }
+  @keyframes tilt { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(90deg); } }
 </style>
 </head>
 <body>
@@ -91,6 +100,7 @@
     A fan-made tribute to the Nokia 2600 game · <a href="./">More games</a>
   </p>
 
+<div class="rotate-hint"><b>&#128241;</b>Turn your phone sideways to play<small>or tap to leave full screen</small></div>
 <script>
 (() => {
   let W = 160;
@@ -405,8 +415,8 @@
   function selectMenu() {
     SFX.blip();
     const item = menuItems()[sel];
-    if (item === 'Continue') state = clearT > 0 ? 'clear' : 'play';
-    else if (item === 'New mission') startGame();
+    if (item === 'Continue') { goFullscreen(); state = clearT > 0 ? 'clear' : 'play'; }
+    else if (item === 'New mission') { goFullscreen(); startGame(); }
     else if (item === 'Instructions') state = 'instructions';
     else state = 'scores';
   }
@@ -444,12 +454,20 @@
   const fsEl = document.documentElement;
   const canFs = !!(fsEl.requestFullscreen || fsEl.webkitRequestFullscreen);
   if (!canFs) fsBtn.style.display = 'none';
+  const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  // Phones play full screen in landscape by default (needs the tap that starts the game)
+  function goFullscreen() {
+    if (canFs && !isFs() && matchMedia('(pointer: coarse)').matches) enterFullscreen();
+  }
   function toggleFullscreen() {
     if (!canFs) return;
-    if (document.fullscreenElement || document.webkitFullscreenElement) {
+    if (isFs()) {
       (document.exitFullscreen || document.webkitExitFullscreen).call(document);
       return;
     }
+    enterFullscreen();
+  }
+  function enterFullscreen() {
     const r = (fsEl.requestFullscreen || fsEl.webkitRequestFullscreen).call(fsEl);
     if (r && r.then) {
       r.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}))
@@ -457,6 +475,7 @@
     }
   }
   fsBtn.addEventListener('click', toggleFullscreen);
+  document.querySelector('.rotate-hint').addEventListener('click', toggleFullscreen);
 
   cv.addEventListener('pointerdown', (e) => {
     if (AC && AC.state === 'suspended') AC.resume();
@@ -515,6 +534,8 @@
     const land = innerWidth > innerHeight;
     const imm = land && (fsOn || matchMedia('(max-height: 560px)').matches);
     document.body.classList.toggle('immersive', imm);
+    document.body.classList.toggle('rotate', fsOn && !land);
+    if (fsOn && !land && (state === 'play' || state === 'clear')) openMenu();
     setWidth(imm ? Math.max(160, Math.min(320, Math.round((H * innerWidth) / innerHeight))) : 160);
   }
   addEventListener('resize', layout);
@@ -838,15 +859,16 @@
     if (state === 'menu') {
       drawMenuBackground();
       titleBar('Millennium Mission');
-      menuItems().forEach((m, i) => {
+      const items = menuItems(), cw = Math.min(W - 16, 132), x0 = Math.round(W / 2 - cw / 2);
+      panel(x0 - 2, 18, cw + 4, items.length * 20 + 2);
+      items.forEach((m, i) => {
         const y = 20 + i * 20;
         if (i === sel) {
-          rect(0, y, W, 18, C.purple);
-          rect(0, y, W, 0.75, C.purpleL);
-          text(m, 8, y + 12.5, 9, 'left', C.white);
+          rect(x0, y, cw, 18, C.purple);
+          rect(x0, y, cw, 0.75, C.purpleL);
+          text(m, W / 2, y + 12.5, 9, 'center', C.white);
         } else {
-          rect(0, y, W, 18, 'rgba(255,255,255,0.55)');
-          text(m, 8, y + 12.5, 9, 'left', C.ink);
+          text(m, W / 2, y + 12.5, 9, 'center', C.ink);
         }
       });
       softKey('Select');
